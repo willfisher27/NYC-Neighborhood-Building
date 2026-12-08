@@ -1,10 +1,13 @@
 name: Build data and deploy
 
 # D19: GitHub Actions pulls data, builds, tests, and deploys prebuilt output to Vercel.
-# Scheduled refreshes wait on O5 (DOB NOW cadence); for now: on push to main or by hand.
+# D20: weekly refresh (Mondays 11:00 UTC). The raw cache is keyed by ISO week, so the
+# first run each week re-downloads everything, including fresh DOB NOW filings.
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "0 11 * * 1"
   workflow_dispatch:
     inputs:
       fresh_data:
@@ -58,6 +61,11 @@ jobs:
         if: steps.rawcache.outputs.cache-hit != 'true'
         working-directory: pipeline
         run: python -m nychousing.download
+
+      - name: Pull datasets missing from the cache
+        if: steps.rawcache.outputs.cache-hit == 'true'
+        working-directory: pipeline
+        run: python -m nychousing.download --missing
 
       - name: Build processed data
         working-directory: pipeline

@@ -134,3 +134,6 @@ caption { text-align: left; font-size: 13px; color: var(--text-secondary); paddi
 .sort-button { background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: inherit; }
 .sort-button:hover { color: var(--text-primary); }
 .compare thead th { white-space: normal; vertical-align: bottom; min-width: 80px; }
+.swatch.ring { background: var(--surface); border: 2.5px solid; border-radius: 50%; }
+.recent { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--grid); }
+.badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--note-bg); color: var(--text-secondary); margin-left: 8px; vertical-align: middle; }

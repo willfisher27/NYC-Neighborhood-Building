@@ -83,6 +83,8 @@ LOTS = [
     lot("3000020010", "X2", bldgclass="V0", landuse="11", lotarea=4000.0, lottype="8"),
     # M district, housing not allowed -> not underused
     lot("3000020011", "X2", bldgclass="V0", landuse="11", lotarea=4000.0, zonedist1="M1-1", residfar=0.0),
+    # vacant, but a recent DOB NOW new-building filing sits on it -> excluded
+    lot("3000020013", "X2", bldgclass="V0", landuse="11", lotarea=4000.0),
     # G1 garage, 3000 sf, city-owned + landmark flags
     lot("3000020012", "X2", bldgclass="G1", landuse="10", lotarea=3000.0, bldgarea=6000.0,
         numbldgs=1.0, numfloors=2.0, ownertype="C", landmark="INDIVIDUAL LANDMARK"),
@@ -104,6 +106,38 @@ HDB = [
 ]
 
 
+DOB_COLS = ("job_filing_number", "base_job", "filing_kind", "filing_seq", "filing_status", "job_type",
+            "address", "bbl", "existing_units", "proposed_units", "request_legalization", "filing_date", "nta_name")
+
+
+def dob(num, kind, seq, status, jtype="New Building", ex=None, prop=None, filed="2026-08-01",
+        bbl=None, legal=None, nta="Fixtureville"):
+    return (f"{num}-{kind}{seq}", num, kind, seq, status, jtype, f"{num} MAIN ST", bbl, ex, prop, legal, filed, nta)
+
+
+CUTOFF = "2026-06-30"
+DOBNOW = [
+    # B00000101: stage from -I1 (Approved -> under review); units from latest APPROVED amendment (60),
+    # not the unapproved P2 (90) or the later -S1 work filing
+    dob("B00000101", "I", 1, "Approved", prop=50.0),
+    dob("B00000101", "P", 1, "Approved", prop=60.0),
+    dob("B00000101", "P", 2, "Objections", prop=90.0),
+    dob("B00000101", "S", 1, "Plan Examiner Review", prop=50.0),
+    # filed before the Housing Database cutoff -> excluded
+    dob("B00000102", "I", 1, "Approved", prop=20.0, filed="2026-01-15"),
+    # demolition, permitted, net -3; no NTA name -> NTA from the PLUTO lot (X2)
+    dob("B00000103", "I", 1, "Permit Entire", jtype="Full Demolition", ex=3.0, prop=0.0, bbl="3000020001", nta=None),
+    dob("B00000104", "I", 1, "Filing Withdrawn", jtype="Alteration CO", ex=1.0, prop=3.0),          # hidden
+    dob("B00000105", "I", 1, "On Hold – Administrative Action", jtype="Alteration CO", ex=1.0, prop=3.0),  # hidden
+    dob("B00000106", "I", 1, "Approved", jtype="Alteration CO", ex=1.0, prop=3.0, legal="Yes"),     # legalization
+    dob("B00000107", "I", 1, "CO Issued", prop=8.0),                                                # complete
+    dob("B00000108", "I", 1, "Approved", jtype="Alteration CO", ex=2.0, prop=2.0),                  # net 0
+    dob("B00000011", "I", 1, "Approved", prop=10.0),                                                # already in HDB
+    # unmapped status -> under review (and reported); new building on lot 3000020013
+    dob("B00000110", "I", 1, "Some New Status", prop=10.0, bbl="3000020013", nta=None),
+]
+
+
 @pytest.fixture()
 def con():
     c = connect()
@@ -120,7 +154,18 @@ def con():
            compltyear INTEGER, permityear INTEGER, classanet DOUBLE, bbl VARCHAR, nta2020 VARCHAR)"""
     )
     c.executemany(f"INSERT INTO hdb VALUES ({', '.join('?' * len(HDB_COLS))})", HDB)
-    metrics.run_all(c)
+    c.execute("CREATE TABLE nta (nta2020 VARCHAR, ntaname VARCHAR)")
+    c.execute("INSERT INTO nta VALUES ('X1', 'Fixtureville'), ('X2', 'Otherplace')")
+    c.execute(
+        """CREATE TABLE dobnow (job_filing_number VARCHAR, base_job VARCHAR, filing_kind VARCHAR,
+           filing_seq INTEGER, filing_status VARCHAR, job_type VARCHAR, address VARCHAR, bbl VARCHAR,
+           existing_units DOUBLE, proposed_units DOUBLE, request_legalization VARCHAR, filing_date DATE,
+           nta_name VARCHAR, first_permit_date DATE, floors DOUBLE, latitude DOUBLE, longitude DOUBLE)"""
+    )
+    c.executemany(
+        f"INSERT INTO dobnow ({', '.join(DOB_COLS)}) VALUES ({', '.join('?' * len(DOB_COLS))})", DOBNOW
+    )
+    c.execute("CREATE TABLE unmapped AS SELECT unnest(?::VARCHAR[]) AS status", [metrics.run_all(c, CUTOFF)])
     return c
 
 
@@ -168,6 +213,7 @@ def test_underused_categories(con):
         "3000020010": None,  # alley lot
         "3000020011": None,  # housing not allowed
         "3000020012": "parking_garage",
+        "3000020013": None,  # recent DOB NOW new building
     }
     assert q1(con, "SELECT has_active_nb FROM lot_metrics WHERE bbl = '3000020009'")[0] is True
 
@@ -258,3 +304,17 @@ def test_lot_nta_spatial_join_with_tract_fallback(tmp_path):
     # projected coordinates are in NY State Plane feet, not degrees
     x = c.execute("SELECT x_2263 FROM lots WHERE bbl = '3000010001'").fetchone()[0]
     assert 900_000 < x < 1_100_000
+
+
+def test_recent_filings(con):
+    got = {r[0]: r[1:] for r in con.execute("SELECT job, stage, units, nta2020 FROM recent").fetchall()}
+    assert got == {
+        "B00000101": ("under_review", 60, "X1"),
+        "B00000103": ("permitted", -3, "X2"),
+        "B00000110": ("under_review", 10, "X2"),
+    }
+    assert con.execute("SELECT list(status) FROM unmapped").fetchone()[0] == ["Some New Status"]
+
+
+def test_recent_new_building_excludes_underused_lot(con):
+    assert con.execute("SELECT has_active_nb FROM lot_metrics WHERE bbl = '3000020013'").fetchone()[0] is True

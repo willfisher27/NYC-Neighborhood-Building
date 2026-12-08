@@ -13,12 +13,15 @@ export interface Meta {
   releases: {
     pluto: { version: string; released: string; source_dates: Record<string, string> }
     housingdb: { version: string; covers_through: string }
+    dobnow: { filed_after: string }
   }
   sources: Record<string, { id: string; title: string; pulled_at: string; rows: number }>
   years: [number, number]
   citywide: {
     built_net: number
     pipeline_net: number
+    recent_net: number
+    recent_jobs: number
     pct_built_std: number
     underused_lots: number
   }
@@ -36,6 +39,7 @@ export interface NtaIndexRow {
   pipeline_late: number
   pipeline_early: number
   pipeline_late_per_1000: number | null
+  recent_net: number
   pct_built_std: number | null
   extra_aff_pct: number | null
   underused_lots: number
@@ -59,6 +63,22 @@ export interface PipelineProject {
   bbl: string | null
   units: number
   affordable_units: number | null
+  filed: string | null
+  permitted: string | null
+  floors: number | null
+  lat: number | null
+  lon: number | null
+}
+
+export type RecentStageKey = 'filed' | 'under_review' | 'permitted'
+
+export interface RecentProject {
+  job: string
+  type: string
+  stage: RecentStageKey
+  address: string
+  bbl: string | null
+  units: number
   filed: string | null
   permitted: string | null
   floors: number | null
@@ -117,6 +137,11 @@ export interface Neighborhood {
     early_units: number
     late_units: number
     projects: PipelineProject[]
+  }
+  recent: {
+    stages: { stage: RecentStageKey; label: string; units: number; jobs: number }[]
+    total: number
+    projects: RecentProject[]
   }
   capacity: Partial<Capacity>
   underused: {

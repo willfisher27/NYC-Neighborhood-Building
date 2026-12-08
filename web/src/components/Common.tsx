@@ -52,12 +52,16 @@ export function DataTable({
   )
 }
 
-export function Legend({ items }: { items: { label: string; color: string }[] }) {
+export function Legend({ items }: { items: { label: string; color: string; ring?: boolean }[] }) {
   return (
     <ul className="legend">
       {items.map((i) => (
         <li key={i.label}>
-          <span className="swatch" style={{ background: i.color }} aria-hidden />
+          <span
+            className={i.ring ? 'swatch ring' : 'swatch'}
+            style={i.ring ? { borderColor: i.color } : { background: i.color }}
+            aria-hidden
+          />
           {i.label}
         </li>
       ))}

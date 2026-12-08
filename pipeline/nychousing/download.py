@@ -3,6 +3,7 @@
 Usage:
     python -m nychousing.download            # all datasets
     python -m nychousing.download pluto nta  # specific ones
+    python -m nychousing.download --missing  # only datasets not in the manifest yet
 
 Raw files are immutable: each pull writes a new dated file and appends an entry
 (dataset, file, pull time, row count) to data/raw/manifest.json.
@@ -86,6 +87,8 @@ def fetch_csv(ds: dict, out_path) -> int:
             params = {"$limit": PAGE, "$offset": offset, "$order": ":id"}
             if cols:
                 params["$select"] = ",".join(cols)
+            if ds.get("where"):
+                params["$where"] = ds["where"]
             url = f"{SOCRATA_BASE}/resource/{ds['id']}.csv?" + urllib.parse.urlencode(params)
             reader = csv.reader(io.StringIO(_get(url).decode("utf-8")))
             header = next(reader, None)
@@ -111,7 +114,10 @@ def fetch_geojson(ds: dict, out_path) -> int:
 
 
 def _expected_count(ds: dict) -> int:
-    url = f"{SOCRATA_BASE}/resource/{ds['id']}.json?$select=count(*)"
+    params = {"$select": "count(*)"}
+    if ds.get("where"):
+        params["$where"] = ds["where"]
+    url = f"{SOCRATA_BASE}/resource/{ds['id']}.json?" + urllib.parse.urlencode(params)
     return int(json.loads(_get(url))[0]["count"])
 
 
@@ -147,6 +153,13 @@ def download(name: str) -> dict:
 
 def main(argv: list[str]) -> None:
     _load_env()
+    if "--missing" in argv:
+        # only datasets with no raw file yet (e.g. a new dataset on top of a cached data/raw)
+        have = {e["dataset"] for e in json.loads(MANIFEST.read_text())} if MANIFEST.exists() else set()
+        argv = [n for n in DATASETS if n not in have]
+        if not argv:
+            print("All datasets already downloaded.")
+            return
     names = argv or list(DATASETS)
     unknown = [n for n in names if n not in DATASETS]
     if unknown:

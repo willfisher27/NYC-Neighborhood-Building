@@ -167,6 +167,36 @@ def stage_housingdb(con: duckdb.DuckDBPyConnection, path: str) -> None:
     )
 
 
+def stage_dobnow(con: duckdb.DuckDBPyConnection, path: str) -> None:
+    """DOB NOW filings (one row per filing). Unit columns arrive as text."""
+    con.execute(
+        f"""
+        CREATE OR REPLACE TABLE dobnow AS
+        WITH raw AS (SELECT * FROM read_csv('{path}', all_varchar = true, header = true))
+        SELECT
+            trim(job_filing_number) AS job_filing_number,
+            left(trim(job_filing_number), 9) AS base_job,
+            regexp_extract(trim(job_filing_number), '-([A-Z]+)(\\d+)$', 1) AS filing_kind,
+            TRY_CAST(regexp_extract(trim(job_filing_number), '-([A-Z]+)(\\d+)$', 2) AS INTEGER) AS filing_seq,
+            {_txt('filing_status')} AS filing_status,
+            {_txt('job_type')} AS job_type,
+            regexp_replace(trim(concat_ws(' ', {_txt('house_no')}, {_txt('street_name')})), '\\s+', ' ', 'g') AS address,
+            {_bbl('bbl')} AS bbl,
+            {_num('existing_dwelling_units')} AS existing_units,
+            {_num('proposed_dwelling_units')} AS proposed_units,
+            {_num('proposed_no_of_stories')} AS floors,
+            {_txt('request_legalization')} AS request_legalization,
+            CAST(TRY_CAST(filing_date AS TIMESTAMP) AS DATE) AS filing_date,
+            TRY_CAST(current_status_date AS TIMESTAMP) AS current_status_date,
+            CAST(TRY_CAST(first_permit_date AS TIMESTAMP) AS DATE) AS first_permit_date,
+            {_num('latitude')} AS latitude,
+            {_num('longitude')} AS longitude,
+            {_txt('nta')} AS nta_name
+        FROM raw
+        """
+    )
+
+
 def stage_census_units(con: duckdb.DuckDBPyConnection, path: str) -> None:
     """2020 Census housing units per NTA, from DCP's Housing Database NTA summary.
     Its NTA columns are mislabeled nta2010/ntaname2010 but hold 2020 codes."""
@@ -180,10 +210,11 @@ def stage_census_units(con: duckdb.DuckDBPyConnection, path: str) -> None:
 
 
 def stage_all(con: duckdb.DuckDBPyConnection) -> dict:
-    files = {n: latest_raw(n) for n in ("nta", "pluto", "housingdb", "housingdb_nta")}
+    files = {n: latest_raw(n) for n in ("nta", "pluto", "housingdb", "housingdb_nta", "dobnow")}
     stage_nta(con, str(REPO / files["nta"]["file"]))
     stage_pluto(con, str(REPO / files["pluto"]["file"]))
     stage_housingdb(con, str(REPO / files["housingdb"]["file"]))
     stage_census_units(con, str(REPO / files["housingdb_nta"]["file"]))
+    stage_dobnow(con, str(REPO / files["dobnow"]["file"]))
     nta_stats = assign_lot_nta(con)
     return {"files": files, "lot_nta_assignment": nta_stats}

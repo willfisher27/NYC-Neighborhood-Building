@@ -40,6 +40,21 @@ HOUSINGDB_COLUMNS = [
     "latitude", "longitude", "version", "hpdaffrdbl",
 ]
 
+DOBNOW_COLUMNS = [
+    "job_filing_number", "filing_status", "job_type", "house_no", "street_name", "borough",
+    "block", "lot", "bbl", "bin", "existing_dwelling_units", "proposed_dwelling_units",
+    "proposed_no_of_stories", "request_legalization", "filing_date", "current_status_date",
+    "approved_date", "first_permit_date", "signoff_date", "latitude", "longitude", "nta",
+]
+
+# D17: DOB NOW job types that can add or remove homes.
+DOBNOW_JOB_TYPES = [
+    "New Building",
+    "ALT-CO - New Building with Existing Elements to Remain",
+    "Alteration CO",
+    "Full Demolition",
+]
+
 DATASETS: dict[str, dict] = {
     "housingdb": {
         "id": "br6q-ssj3",
@@ -60,6 +75,14 @@ DATASETS: dict[str, dict] = {
         "title": "PLUTO (tabular, one row per tax lot)",
         "format": "csv",
         "select": PLUTO_COLUMNS,
+    },
+    "dobnow": {
+        "id": "w9ak-ipjd",
+        "title": "DOB NOW: Build – Job Application Filings (housing job types, filed after the Housing Database cutoff)",
+        "format": "csv",
+        "select": DOBNOW_COLUMNS,
+        # filled in below from RELEASES (filings after the Housing Database cutoff)
+        "where": None,
     },
     "nta": {
         "id": "9nt8-h7nd",
@@ -85,7 +108,16 @@ RELEASES = {
         "version": "26Q2",
         "covers_through": "2026-06-30",
     },
+    "dobnow": {
+        # live dataset, updated daily by DOB; we pull it weekly (D20)
+        "filed_after": "2026-06-30",
+    },
 }
 
 # The vertical-slice neighborhood used for hand validation (Phase 1).
 SLICE_NTA = "BK0101"  # Greenpoint
+
+DATASETS["dobnow"]["where"] = (
+    "job_type in (" + ", ".join(f"'{t}'" for t in DOBNOW_JOB_TYPES) + ")"
+    f" AND filing_date > '{RELEASES['housingdb']['covers_through']}'"
+)

@@ -67,6 +67,9 @@ Resolves O11. Positron style from `tiles.openfreemap.org` (free, no key). Revisi
 **D19 — Deploys run on GitHub Actions with prebuilt output** (2026-12-08)
 GitHub Actions pulls raw data, runs the pipeline and tests, builds the site, and deploys the prebuilt `web/dist` to Vercel with the Vercel CLI (`vercel deploy --prebuilt`). Generated data is never committed to git. Vercel's own Git integration doesn't build (it would have no data); refines D11, which mentioned a deploy hook. Secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (plus `SOCRATA_APP_TOKEN`, optional). Raw downloads are cached between runs for up to a week.
 
+**D20 — Weekly data refresh** (2026-12-08)
+Resolves O5. The deploy workflow runs every Monday (GitHub Actions cron) and re-downloads everything, since the raw-data cache is keyed by ISO week. DOB NOW recent filings are the part that changes; the Housing Database and PLUTO change only with new releases.
+
 ## Open — propose options, then ask
 
 **O1 — Overall architecture** → decided, see D14.
@@ -89,7 +92,9 @@ _Lean:_ React or SvelteKit with Vite; static export.
 Options: MapLibre GL JS + PMTiles (built with tippecanoe), Mapbox GL (paid), deck.gl, Leaflet (too slow for 858k lots).
 _Lean:_ MapLibre + PMTiles — free, no tile server, handles all lots.
 
-**O5 — DOB NOW refresh cadence & mechanism**
+**O5 — DOB NOW refresh cadence & mechanism** → decided, see D20.
+
+~~**O5 — DOB NOW refresh cadence & mechanism**~~
 Options: daily vs. weekly; GitHub Actions cron vs. other scheduler.
 _Lean:_ weekly GitHub Actions job that pulls, transforms, and redeploys.
 

@@ -36,12 +36,101 @@ STAGES = {
     5: ("built", "Built"),
 }
 
+# DOB NOW filing_status -> stage (observed values, dobnow-fields.md). The job's stage
+# comes from its initial (-I1) filing. Unlisted statuses count as under_review and are logged.
+DOBNOW_STAGE = {
+    "filed": [
+        "Pending Plan Examiner Assignment", "Incomplete", "Pending CPE/ACPE Assignment",
+        "Pending QA Assignment", "Pending Prof Cert QA Assignment",
+        "Pending Zoning Plan Examiner Assignment",
+    ],
+    "under_review": [
+        "Plan Examiner Review", "Chief Plan Examiner/ Assistant Chief Plan Examiner Review",
+        "Zoning Plan Examiner Review", "Objections", "Objections and Referred to Energy",
+        "Objections - Update Energy", "QA Failed", "Prof Cert QA Review", "Pending QA Review",
+        "Pending L2 Review", "Awaiting Energy Approval", "Loft Board Review", "Loft Board QA Failed",
+        "Pending Loft Board Submission", "Approved", "PAA Approved",
+    ],
+    "permitted": [
+        "Permit Issued", "Permit Entire", "Permit Entire - BC/DBC Review",
+        "Permit Entire - BC/DBC Review Objections", "SO Plan Examiner Review", "Pending SO PE Assignment",
+    ],
+    "complete": ["CO Issued", "LOC Issued", "Full Demolition Signed-off", "Inspection Complete"],
+    "not_housing": ["TA Certificate of Operation Issued", "PA Certificate of Operation Issued"],
+    "hidden": [
+        "Filing Withdrawn", "OnHold-NoGoodCheck", "LL 158-2017-Denied",
+        "Work Without Permit CPE/ACPE Review (LL 158/17)", "Intent to Revoke",
+        "Intent to Revoke - Audit Review in Progress", "Revoked", "Disapproved",
+    ],
+}
+RECENT_STAGES = {"filed": "Filed", "under_review": "Under review", "permitted": "Permitted"}
+# post-approval amendments (-P#) whose unit counts we trust
+APPROVED_AMENDMENT = ("Approved", "PAA Approved", "Permit Issued", "Permit Entire", "CO Issued", "LOC Issued")
+
 UNDERUSED_PCT_THRESHOLD = 0.25
 MIN_UNDERUSED_LOT_AREA = 2000  # sq ft
 
 
 def _sql_list(values: tuple[str, ...]) -> str:
     return "(" + ", ".join(f"'{v}'" for v in values) + ")"
+
+
+def recent_filings(con: duckdb.DuckDBPyConnection, cutoff: str) -> list[str]:
+    """§2 recent filings layer (DOB NOW) -> table recent. Returns unmapped statuses.
+
+    One row per job (base number = first 9 characters):
+      - only jobs whose initial filing (-I1) is after the Housing Database cutoff
+      - stage from the -I1 filing's status (later -S/-Z/-Y filings are separate work types)
+      - units from the latest approved post-approval amendment (-P#), else from -I1
+      - drop: legalizations, hidden/complete statuses, net 0, jobs already in the Housing Database
+      - NTA from the 2020 NTA name, else from the PLUTO lot
+    """
+    con.execute("CREATE OR REPLACE TEMP TABLE dob_stage_map (status VARCHAR, stage VARCHAR)")
+    con.executemany(
+        "INSERT INTO dob_stage_map VALUES (?, ?)",
+        [(st, stage) for stage, sts in DOBNOW_STAGE.items() for st in sts],
+    )
+    con.execute(
+        f"""
+        CREATE OR REPLACE TABLE recent AS
+        WITH i1 AS (
+            SELECT * FROM dobnow
+            WHERE filing_kind = 'I' AND filing_seq = 1 AND filing_date > DATE '{cutoff}'
+        ),
+        amend AS (
+            SELECT base_job, arg_max(proposed_units, filing_seq) AS proposed_units,
+                   arg_max(existing_units, filing_seq) AS existing_units,
+                   bool_or(coalesce(request_legalization, '') = 'Yes') AS legalization
+            FROM dobnow
+            WHERE filing_kind = 'P' AND filing_status IN {_sql_list(APPROVED_AMENDMENT)}
+                  AND proposed_units IS NOT NULL
+            GROUP BY base_job
+        ),
+        jobs AS (
+            SELECT
+                i.base_job AS job, i.job_type AS type, i.filing_status AS status,
+                CASE WHEN i.filing_status ILIKE 'on%hold%' THEN 'hidden'
+                     ELSE coalesce(m.stage, 'under_review') END AS stage,
+                m.stage IS NULL AND NOT i.filing_status ILIKE 'on%hold%' AS unmapped,
+                i.address, i.bbl, i.filing_date AS filed, i.first_permit_date AS permitted, i.floors,
+                coalesce(a.proposed_units, i.proposed_units, 0) - coalesce(a.existing_units, i.existing_units, 0) AS units,
+                coalesce(i.request_legalization, '') = 'Yes' OR coalesce(a.legalization, false) AS legalization,
+                i.latitude, i.longitude, i.nta_name
+            FROM i1 i
+            LEFT JOIN amend a USING (base_job)
+            LEFT JOIN dob_stage_map m ON m.status = i.filing_status
+        )
+        SELECT j.* EXCLUDE (nta_name), coalesce(n.nta2020, l.nta2020) AS nta2020
+        FROM jobs j
+        LEFT JOIN nta n ON n.ntaname = j.nta_name
+        LEFT JOIN lots l ON l.bbl = j.bbl
+        WHERE j.stage IN ('filed', 'under_review', 'permitted')
+          AND NOT j.legalization
+          AND j.units <> 0
+          AND j.job NOT IN (SELECT job_number FROM hdb WHERE job_number IS NOT NULL)
+        """
+    )
+    return [r[0] for r in con.execute("SELECT DISTINCT status FROM recent WHERE unmapped").fetchall()]
 
 
 def lot_metrics(con: duckdb.DuckDBPyConnection) -> None:
@@ -119,9 +208,22 @@ def lot_metrics(con: duckdb.DuckDBPyConnection) -> None:
             CASE WHEN a.bbl IS NULL THEN m.underused_candidate END AS underused_category
         FROM lot_metrics m
         LEFT JOIN (
-            SELECT DISTINCT bbl FROM hdb
+            SELECT bbl FROM hdb
             WHERE job_type = 'New Building' AND status_code BETWEEN 1 AND 4
+            UNION
+            SELECT bbl FROM recent
+            WHERE type IN ('New Building', 'ALT-CO - New Building with Existing Elements to Remain')
         ) a USING (bbl)
+        """
+    )
+
+
+def nta_recent(con: duckdb.DuckDBPyConnection) -> None:
+    con.execute(
+        """
+        CREATE OR REPLACE TABLE nta_recent AS
+        SELECT nta2020, stage, sum(units) AS net, count(*) AS jobs
+        FROM recent WHERE nta2020 IS NOT NULL GROUP BY ALL
         """
     )
 
@@ -219,10 +321,13 @@ def pipeline(con: duckdb.DuckDBPyConnection) -> None:
     )
 
 
-def run_all(con: duckdb.DuckDBPyConnection) -> None:
+def run_all(con: duckdb.DuckDBPyConnection, cutoff: str) -> list[str]:
+    unmapped = recent_filings(con, cutoff)
+    nta_recent(con)
     lot_metrics(con)
     nta_capacity(con)
     nta_underused(con)
     built_by_year(con)
     permits_by_year(con)
     pipeline(con)
+    return unmapped

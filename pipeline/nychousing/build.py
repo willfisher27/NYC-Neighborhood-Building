@@ -96,6 +96,21 @@ def nta_payload(con, code: str, years: list[int]) -> dict:
     for p in projects:
         p["stage"] = metrics.STAGES[p.pop("status_code")][0]
 
+    recent_rows = {r["stage"]: r for r in rows(con, "SELECT * FROM nta_recent WHERE nta2020 = ?", [code])}
+    recent_stages = [
+        {"stage": k, "label": label, "units": (recent_rows.get(k) or {}).get("net") or 0,
+         "jobs": (recent_rows.get(k) or {}).get("jobs") or 0}
+        for k, label in metrics.RECENT_STAGES.items()
+    ]
+    recent_projects = rows(
+        con,
+        """SELECT job, type, stage, address, bbl, units, filed, permitted, floors,
+                  round(latitude, 6) AS lat, round(longitude, 6) AS lon
+           FROM recent WHERE nta2020 = ?
+           ORDER BY abs(units) DESC, job""",
+        [code],
+    )
+
     capacity = one(con, "SELECT * EXCLUDE (nta2020) FROM nta_capacity WHERE nta2020 = ?", [code]) or {}
 
     summary = {r["category"]: r for r in rows(con, "SELECT * EXCLUDE (nta2020) FROM nta_underused WHERE nta2020 = ?", [code])}
@@ -130,6 +145,11 @@ def nta_payload(con, code: str, years: list[int]) -> dict:
             "late_units": sum(s["units"] for s in stages[2:]),
             "projects": projects,
         },
+        "recent": {
+            "stages": recent_stages,
+            "total": sum(x["units"] for x in recent_stages),
+            "projects": recent_projects,
+        },
         "capacity": capacity,
         "underused": {
             "summary": underused_summary,
@@ -149,7 +169,11 @@ def main(argv: list[str]) -> None:
     print(f"  lot → NTA: {stage_info['lot_nta_assignment']}")
 
     print("Computing metrics…")
-    metrics.run_all(con)
+    unmapped = metrics.run_all(con, RELEASES["housingdb"]["covers_through"])
+    if unmapped:
+        print(f"  ⚠ DOB NOW statuses not in the stage map (counted as under review): {unmapped}")
+    n_recent, n_recent_nta = con.execute("SELECT count(*), count(nta2020) FROM recent").fetchone()
+    print(f"  recent filings: {n_recent} jobs, {n_recent - n_recent_nta} without a neighborhood")
     con.execute(f"COPY (SELECT * FROM lot_metrics) TO '{PROCESSED / 'lot_metrics.parquet'}' (FORMAT parquet)")
     con.execute(f"COPY (SELECT * FROM hdb) TO '{PROCESSED / 'hdb.parquet'}' (FORMAT parquet)")
 
@@ -161,6 +185,8 @@ def main(argv: list[str]) -> None:
         """SELECT
              (SELECT sum(classanet) FROM hdb WHERE status_code = 5 AND compltyear >= 2010) AS built_net,
              (SELECT sum(classanet) FROM hdb WHERE status_code BETWEEN 1 AND 4) AS pipeline_net,
+             (SELECT sum(units) FROM recent) AS recent_net,
+             (SELECT count(*) FROM recent) AS recent_jobs,
              (SELECT sum(built_area) / sum(allowed_std_area) FROM lot_metrics WHERE capacity_eligible) AS pct_built_std,
              (SELECT count(*) FROM lot_metrics WHERE underused_category IS NOT NULL) AS underused_lots""",
     )
@@ -183,6 +209,7 @@ def main(argv: list[str]) -> None:
                   coalesce(p.late, 0) AS pipeline_late,
                   coalesce(p.early, 0) AS pipeline_early,
                   1000 * coalesce(p.late, 0) / nullif(k.homes_2020, 0) AS pipeline_late_per_1000,
+                  coalesce(r.recent, 0) AS recent_net,
                   c.pct_built_std, c.extra_aff_pct,
                   coalesce(u.lots, 0) AS underused_lots, coalesce(u.acres, 0) AS underused_acres
            FROM nta n
@@ -192,6 +219,7 @@ def main(argv: list[str]) -> None:
                              sum(net) FILTER (WHERE status_code >= 3) AS late,
                              sum(net) FILTER (WHERE status_code <= 2) AS early
                       FROM nta_pipeline GROUP BY 1) p USING (nta2020)
+           LEFT JOIN (SELECT nta2020, sum(net) AS recent FROM nta_recent GROUP BY 1) r USING (nta2020)
            LEFT JOIN nta_capacity c USING (nta2020)
            LEFT JOIN (SELECT nta2020, sum(lots) AS lots, sum(acres) AS acres FROM nta_underused GROUP BY 1) u USING (nta2020)
            ORDER BY n.boroname, n.ntaname""",

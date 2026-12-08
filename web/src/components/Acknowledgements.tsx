@@ -20,9 +20,9 @@ export function Acknowledgements({ meta }: { meta: Meta }) {
           with the Buildings Department. A permit doesn't mean construction has started, and some permitted projects stall.
         </li>
         <li>
-          <strong>Recent filings are unverified.</strong> When we add Buildings Department filings newer than City
-          Planning's last review, they'll be labeled as applicant-reported and not yet verified. This page doesn't include
-          them yet.
+          <strong>Recent filings are unverified.</strong> "Recent filings" come straight from the Buildings Department
+          (DOB NOW), are applicant-reported, and are newer than City Planning's last review. They're shown separately
+          and not added to City Planning's totals.
         </li>
         <li>
           <strong>Informal housing isn't counted.</strong> Illegal conversions and unpermitted units, like some basement
@@ -50,6 +50,10 @@ export function Acknowledgements({ meta }: { meta: Meta }) {
             <li>
               Zoning and lots: City Planning PLUTO {p.version} — zoning as of {fmtDate(p.source_dates.zoning)}, building
               and tax data as of {fmtDate(p.source_dates.dof_tax_data)}. Downloaded {fmtDate(meta.sources.pluto?.pulled_at)}.
+            </li>
+            <li>
+              Recent filings: Department of Buildings, DOB NOW job filings after {fmtDate(meta.releases.dobnow.filed_after)}.
+              Downloaded {fmtDate(meta.sources.dobnow?.pulled_at)}; refreshed weekly.
             </li>
             <li>Neighborhoods: 2020 Neighborhood Tabulation Areas (NYC Open Data).</li>
           </ul>

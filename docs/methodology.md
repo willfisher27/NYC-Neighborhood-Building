@@ -34,11 +34,13 @@ Stages come straight from the Housing Database `Job_Status` values. The strings 
 - **Neighborhood assignment:** use the file's own `NTA2020` field (assigned by DCP), not a spatial join.
 
 - **Recent filings layer** (DOB NOW, `w9ak-ipjd`; field reference in `docs/reference/dobnow-fields.md`). Labeled **"Recent filings — not yet verified by City Planning."**
-  1. **One row per job:** group by base job number (first 9 characters of `Job Filing Number`, e.g. `B00123456`) and keep the most recent filing (latest `Current Status Date`). Post-approval amendments (`-P#`) can change unit counts.
+  1. **One row per job:** group by base job number (first 9 characters of `Job Filing Number`, e.g. `B00123456`). Only jobs whose **initial filing (`-I1`) was filed after the Housing Database cutoff** (2026-06-30 for 26Q2) count.
+     - **Stage** comes from the `-I1` filing's status. Other suffixes (`-S#`, `-Z#`, `-Y#`, `-A#`…) are separate work-type filings with their own statuses, so "latest filing" doesn't reflect the job (checked 2026-12-08: a permitted job's newest filing was a follow-up still in plan review).
+     - **Units** come from the latest *approved* post-approval amendment (`-P#` with status Approved / PAA Approved / permitted / CO / LOC issued), else from `-I1`. Unapproved amendments are ignored (example: an amendment in Objections claimed 106 units; the approved ones said 77).
   2. **Net units** = `Proposed Dwelling Units − Existing Dwelling Units` (cast from text; null existing = 0). Keep jobs where net units ≠ 0.
   3. **Job type:** API column `job_type` (not in the dictionary). Keep `New Building`, `ALT-CO - New Building with Existing Elements to Remain`, `Alteration CO` (alterations that change occupancy/units; the closest DOB NOW match to BIS A1) and `Full Demolition`. Drop `Alteration` (minor work, no new CO; its unit fields are unreliable, see `dobnow-fields.md`) and `No Work`. Combined with net units ≠ 0.
-  4. **Exclude:** `Request Legalization = Yes` (legalizing existing units, not new construction; count separately if useful), and hidden statuses (Withdrawn, On Hold, OnHold-NoGoodCheck, Minor Plan Change Disapproved).
-  5. **Avoid double-counting with the Housing Database:** the Housing Database includes DOB NOW jobs, stored as the 9-character base number (confirmed 2026-12-08). Drop any DOB NOW job whose base number appears in the Housing Database's `Job_Number`.
+  4. **Exclude:** `Request Legalization = Yes` on the `-I1` or an approved amendment (legalizing existing units, not new construction), hidden statuses (see `dobnow-fields.md`; every "On Hold …" variant is matched by prefix), and completed jobs.
+  5. **Avoid double-counting with the Housing Database:** the Housing Database includes DOB NOW jobs, stored as the 9-character base number (confirmed 2026-12-08). Drop any DOB NOW job whose base number appears in the Housing Database's `Job_Number` (with the filing-date rule in step 1 this should already be zero; it's a safeguard for the next release).
   6. **Stages:** map `filing_status` per the observed-values table in `dobnow-fields.md`. "Approved" sits inside "Under review" to match the Housing Database's stages. Completed DOB NOW jobs (CO/LOC issued, demolition signed off) are not pipeline; they enter "Built" only once City Planning includes them in a Housing Database release.
   7. **Neighborhood:** the `nta` field holds 2020 NTA names, not codes. Map name → `nta2020` code via the 2020 NTA file (`9nt8-h7nd`); if the name doesn't match, take the NTA from the PLUTO lot via `bbl`.
   8. **Units here are all dwelling units** (applicant-reported, not split into Class A/B), so this layer can include some hotel/SRO-type units the Housing Database would exclude. Say so in the layer note.
@@ -101,7 +103,7 @@ Only lots where housing is allowed (`ResidFAR > 0`, `ZoneDist1 ≠ 'PARK'`).
 
 Community gardens are already out: PLUTO reclassifies GreenThumb gardens on vacant lots to `QG` (land use 09), and vacant lots zoned PARK to `Q0`.
 
-**Exclude:** NYCHA; `LotType` 8 (alley lot, too narrow to build) and 9 (submerged); lots under 2,000 sq ft; lots with an active new-building job in the Housing Database or recent DOB NOW filings (avoid double-counting). Until the DOB NOW layer is built (Phase 4), only Housing Database jobs (`Job_Type = New Building`, status 1–4, same BBL) are used.
+**Exclude:** NYCHA; `LotType` 8 (alley lot, too narrow to build) and 9 (submerged); lots under 2,000 sq ft; lots with an active new-building job in the Housing Database or recent DOB NOW filings (avoid double-counting). Active means Housing Database `Job_Type = New Building` with status 1–4, or a recent DOB NOW `New Building` / `ALT-CO - New Building…` job in the recent-filings layer, on the same BBL.
 
 **Unknown floor area:** the warehouse and low-rise retail/auto rules need `pct_built_std`, so lots whose `BldgArea` is unknown (`BldgArea = 0 AND NumBldgs > 0`, or `AreaSource = '0'`) can't qualify for those two categories. Vacant, parking and garage lots don't depend on floor area.
 

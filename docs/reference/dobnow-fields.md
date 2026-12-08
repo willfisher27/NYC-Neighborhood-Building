@@ -9,7 +9,8 @@ Summarized from DOB's data dictionary (xlsx, revision 1.1, 2025-08-06). Keep the
 - 1st character: borough letter (`B` Brooklyn, `M` Manhattan, `Q` Queens, `S` Staten Island, `X` Bronx). **Not the 1–5 digit borough code used elsewhere.**
 - Next 8 digits: the job's unique number.
 - Suffix: `-I1` initial filing (always exactly one), `-P#` post-approval amendment (changes after approval), `-S#` subsequent filing.
-- **Base job = first 9 characters** (e.g. `B00123456`). Group by this and keep the most recent filing to get one row per job.
+- ✅ Observed 2026-12-08: more suffixes exist than the dictionary lists: `-A#`, `-B#`, `-C#`, `-D#`, `-Y#`, `-Z#` (plus a few like `-AR01`). One busy job had `-S`, `-P`, `-Y` and `-Z` filings with different statuses at once.
+- **Base job = first 9 characters** (e.g. `B00123456`). One row per job: stage from `-I1`, units from the latest approved `-P#` (methodology.md §2). Don't use "latest filing".
 
 ## Status (`filing_status`)
 ✅ Observed values pulled from the API on 2026-12-08. They differ a lot from the dictionary. Mapping to dashboard stages:

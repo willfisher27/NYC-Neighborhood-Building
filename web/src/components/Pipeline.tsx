@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Bar, BarChart, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { fmtDate, fmtInt, fmtSigned } from '../format'
 import { STAGE_COLOR, css } from '../theme'
-import type { Meta, Neighborhood, StageKey } from '../types'
+import type { Meta, Neighborhood, RecentStageKey, StageKey } from '../types'
 import { DataTable, GapsNote, Source } from './Common'
 
 const STAGE_HELP: Record<StageKey, string> = {
@@ -128,21 +128,89 @@ export function Pipeline({ n, meta }: { n: Neighborhood; meta: Meta }) {
         </div>
       )}
 
+      <RecentFilings n={n} meta={meta} />
+
       <GapsNote>
         <li>
           Projects that don't need public review are invisible until they file with the Buildings Department.
         </li>
         <li>A permit doesn't mean construction has started, and some permitted projects stall for years.</li>
         <li>
-          Filings after {fmtDate(meta.releases.housingdb.covers_through)} aren't included yet. A "recent filings" layer
-          from the Buildings Department is planned.
+          <strong>Recent filings are unverified.</strong> They're what applicants told the Buildings Department, newer
+          than City Planning's last review, and they count all apartments, which can include some hotel-style or
+          single-room units that City Planning would leave out.
         </li>
         <li>Unit counts are what the applicant reported; final buildings often differ.</li>
       </GapsNote>
       <Source>
-        Source: NYC Department of City Planning, Housing Database {meta.releases.housingdb.version}. Net Class A units for
-        jobs that are filed, under review, permitted, or partly complete. Withdrawn jobs are excluded.
+        Sources: NYC Department of City Planning, Housing Database {meta.releases.housingdb.version} (net Class A units
+        for jobs filed, under review, permitted or partly complete; withdrawn jobs excluded). Recent filings: NYC
+        Department of Buildings, DOB NOW job filings after {fmtDate(meta.releases.dobnow.filed_after)}, downloaded{' '}
+        {fmtDate(meta.sources.dobnow?.pulled_at)}.
       </Source>
     </section>
+  )
+}
+
+const DOB_TYPE_LABEL: Record<string, string> = {
+  'ALT-CO - New Building with Existing Elements to Remain': 'New building (keeps parts of old)',
+  'Alteration CO': 'Alteration',
+  'Full Demolition': 'Demolition',
+}
+
+function RecentFilings({ n, meta }: { n: Neighborhood; meta: Meta }) {
+  const [showAll, setShowAll] = useState(false)
+  const { stages, total, projects } = n.recent
+  const jobs = stages.reduce((a, s) => a + s.jobs, 0)
+  const shown = showAll ? projects : projects.slice(0, 8)
+  const label = Object.fromEntries(stages.map((s) => [s.stage, s.label])) as Record<RecentStageKey, string>
+  return (
+    <div className="recent">
+      <h3>
+        Recent filings <span className="badge">Not yet verified by City Planning</span>
+      </h3>
+      {jobs === 0 ? (
+        <p className="explain">No new filings that add or remove homes after {fmtDate(meta.releases.dobnow.filed_after)}.</p>
+      ) : (
+        <>
+          <p className="explain">
+            After {fmtDate(meta.releases.dobnow.filed_after)}, {fmtInt(jobs)} more {jobs === 1 ? 'project has' : 'projects have'}{' '}
+            filed with the Buildings Department, for <strong>{fmtSigned(total)} homes</strong> on net. These aren't in the
+            totals above. On the map they're hollow rings.
+          </p>
+          <div className="table-scroll">
+            <table className="projects">
+              <thead>
+                <tr>
+                  <th scope="col">Address</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Stage</th>
+                  <th scope="col" className="num">Net homes</th>
+                  <th scope="col">Filed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((p) => (
+                  <tr key={p.job}>
+                    <th scope="row">{p.address || '—'}</th>
+                    <td>{DOB_TYPE_LABEL[p.type] ?? p.type}</td>
+                    <td>
+                      <span className="swatch ring" style={{ borderColor: STAGE_COLOR[p.stage] }} aria-hidden /> {label[p.stage]}
+                    </td>
+                    <td className="num">{fmtSigned(p.units)}</td>
+                    <td>{fmtDate(p.filed)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {projects.length > 8 && (
+              <button className="link-button" onClick={() => setShowAll(!showAll)}>
+                {showAll ? 'Show fewer' : `Show all ${fmtInt(projects.length)} recent filings`}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </div>
   )
 }

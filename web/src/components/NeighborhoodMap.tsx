@@ -66,7 +66,22 @@ function toFeatures(n: Neighborhood) {
         }
       }),
   }
-  return { pipeline, underused }
+  const recent: GeoJSON.FeatureCollection = {
+    type: 'FeatureCollection',
+    features: n.recent.projects
+      .filter((p) => p.lat != null && p.lon != null)
+      .map((p) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [p.lon!, p.lat!] },
+        properties: {
+          title: `${p.address || 'Unknown address'} (recent filing, not yet verified)`,
+          body: `${p.type} · ${fmtSigned(p.units)} homes · filed ${fmtDate(p.filed)}`,
+          color: STAGE_COLOR[p.stage],
+          size: Math.abs(p.units),
+        },
+      })),
+  }
+  return { pipeline, underused, recent }
 }
 
 export function NeighborhoodMap({ n }: { n: Neighborhood }) {
@@ -99,21 +114,22 @@ export function NeighborhoodMap({ n }: { n: Neighborhood }) {
       m.addLayer({ id: 'boundary-fill', type: 'fill', source: 'boundary', paint: { 'fill-color': '#257de0', 'fill-opacity': 0.04 } })
       m.addLayer({ id: 'boundary-line', type: 'line', source: 'boundary', paint: { 'line-color': '#191919', 'line-width': 2, 'line-dasharray': [2, 1] } })
       const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
-      for (const id of ['pipeline', 'underused'] as const) {
+      for (const id of ['pipeline', 'recent', 'underused'] as const) {
         m.addSource(id, { type: 'geojson', data: empty })
+        const ring = id === 'recent'
         m.addLayer({
           id,
           type: 'circle',
           source: id,
           paint: {
-            'circle-color': ['get', 'color'],
+            'circle-color': ring ? '#ffffff' : ['get', 'color'],
             'circle-radius':
-              id === 'pipeline'
+              id !== 'underused'
                 ? ['interpolate', ['linear'], ['sqrt', ['get', 'size']], 0, 4, 10, 8, 30, 18]
                 : ['interpolate', ['linear'], ['sqrt', ['get', 'size']], 0, 4, 100, 7, 400, 16],
-            'circle-stroke-color': '#ffffff',
-            'circle-stroke-width': 1.5,
-            'circle-opacity': 0.9,
+            'circle-stroke-color': ring ? ['get', 'color'] : '#ffffff',
+            'circle-stroke-width': ring ? 2.5 : 1.5,
+            'circle-opacity': ring ? 0.85 : 0.9,
           },
         })
         m.on('mouseenter', id, () => (m.getCanvas().style.cursor = 'pointer'))
@@ -143,16 +159,21 @@ export function NeighborhoodMap({ n }: { n: Neighborhood }) {
   useEffect(() => {
     const m = map.current
     if (!m || !ready) return
-    const { pipeline, underused } = toFeatures(n)
+    const { pipeline, underused, recent } = toFeatures(n)
     ;(m.getSource('pipeline') as maplibregl.GeoJSONSource).setData(pipeline)
+    ;(m.getSource('recent') as maplibregl.GeoJSONSource).setData(recent)
     ;(m.getSource('underused') as maplibregl.GeoJSONSource).setData(underused)
     m.setLayoutProperty('pipeline', 'visibility', layer === 'pipeline' ? 'visible' : 'none')
+    m.setLayoutProperty('recent', 'visibility', layer === 'pipeline' ? 'visible' : 'none')
     m.setLayoutProperty('underused', 'visibility', layer === 'underused' ? 'visible' : 'none')
   }, [n, layer, ready])
 
   const legend =
     layer === 'pipeline'
-      ? n.pipeline.stages.map((s) => ({ label: s.label, color: STAGE_COLOR[s.stage] }))
+      ? [
+          ...n.pipeline.stages.map((s) => ({ label: s.label, color: STAGE_COLOR[s.stage] })),
+          { label: 'Recent filing (not yet verified)', color: STAGE_COLOR.under_review, ring: true },
+        ]
       : (Object.keys(UNDERUSED_GROUP_LABEL) as (keyof typeof UNDERUSED_GROUP_LABEL)[]).map((k) => ({
           label: UNDERUSED_GROUP_LABEL[k],
           color: UNDERUSED_GROUP_COLOR[k],
