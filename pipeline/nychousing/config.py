@@ -84,6 +84,15 @@ DATASETS: dict[str, dict] = {
         # filled in below from RELEASES (filings after the Housing Database cutoff)
         "where": None,
     },
+    "mappluto": {
+        # Lot polygons for map tiles. Not on Open Data with geometry (64uk-42ks has none).
+        "id": "mappluto-26v3",
+        "title": "MapPLUTO 26v3 (shapefile, DCP Bytes of the Big Apple)",
+        "format": "url",
+        "url": "https://s-media.nyc.gov/agencies/dcp/assets/files/zip/data-tools/bytes/mappluto/nyc_mappluto_26v3_shp.zip",
+        "ext": "zip",
+        "on_demand": True,  # only pulled for tile builds (~150 MB)
+    },
     "nta": {
         "id": "9nt8-h7nd",
         "title": "2020 Neighborhood Tabulation Areas",

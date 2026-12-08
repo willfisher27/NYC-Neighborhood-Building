@@ -18,7 +18,8 @@ import math
 import shutil
 import sys
 
-from . import metrics
+from . import metrics, tiles
+from .download import _load_env
 from .config import PROCESSED, RELEASES, WEB_DATA
 from .stage import connect, stage_all
 
@@ -230,6 +231,7 @@ def main(argv: list[str]) -> None:
         payload = nta_payload(con, n["code"], years)
         (WEB_DATA / "nta" / f"{n['code']}.json").write_text(json.dumps(payload, separators=(",", ":")))
 
+    _load_env()
     meta = {
         "built_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "releases": RELEASES,
@@ -240,6 +242,8 @@ def main(argv: list[str]) -> None:
         "years": [years[0], years[-1]],
         "citywide": citywide,
         "underused_categories": metrics.UNDERUSED_CATEGORIES,
+        # lot polygons on R2 (D11); null until R2_PUBLIC_URL is set, and the map falls back to dots
+        "tiles": {"url": tiles.tiles_url(), "min_zoom": tiles.MIN_ZOOM} if tiles.tiles_url() else None,
     }
     (WEB_DATA / "meta.json").write_text(json.dumps(meta, indent=2))
     print(f"  {len(index)} neighborhoods → {WEB_DATA}")

@@ -15,6 +15,7 @@ export interface Meta {
     housingdb: { version: string; covers_through: string }
     dobnow: { filed_after: string }
   }
+  tiles: { url: string; min_zoom: number } | null
   sources: Record<string, { id: string; title: string; pulled_at: string; rows: number }>
   years: [number, number]
   citywide: {

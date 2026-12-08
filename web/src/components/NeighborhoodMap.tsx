@@ -2,23 +2,37 @@ import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 // MapLibre 6 runs its tile worker from a separate module; let Vite bundle it (with its shared chunk).
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
+import { Protocol } from 'pmtiles'
 import { useEffect, useRef, useState } from 'react'
 import { fmtDate, fmtPct, fmtSigned, fmtSqft } from '../format'
 import {
+  NO_HOUSING_COLOR,
+  ROOM_BINS,
   STAGE_COLOR,
   UNDERUSED_GROUP,
   UNDERUSED_GROUP_COLOR,
   UNDERUSED_GROUP_LABEL,
 } from '../theme'
-import type { Neighborhood } from '../types'
+import type { Meta, Neighborhood } from '../types'
 import { Legend } from './Common'
 
 maplibregl.setWorkerUrl(workerUrl)
+// Lot polygons are one PMTiles file on R2, read with HTTP range requests (D11, D14).
+maplibregl.addProtocol('pmtiles', new Protocol().tile)
 
 // Free, keyless vector basemap (OpenFreeMap). See docs/decisions.md.
 const BASEMAP = 'https://tiles.openfreemap.org/styles/positron'
 
-type Layer = 'pipeline' | 'underused'
+type Layer = 'pipeline' | 'capacity' | 'underused'
+const LOTS = { source: 'lots', sourceLayer: 'lots' } as const
+
+// fill color by % built ('p'); no p = not counted (no housing allowed, parks, NYCHA, …)
+const roomColor: maplibregl.ExpressionSpecification = [
+  'case',
+  ['!', ['has', 'p']],
+  NO_HOUSING_COLOR,
+  ['step', ['get', 'p'], ...ROOM_BINS.slice(0, -1).flatMap((b) => [b.color, b.max] as [string, number]), ROOM_BINS.at(-1)!.color],
+] as unknown as maplibregl.ExpressionSpecification
 
 function bounds(g: GeoJSON.Geometry): maplibregl.LngLatBoundsLike {
   const b = new maplibregl.LngLatBounds()
@@ -84,12 +98,13 @@ function toFeatures(n: Neighborhood) {
   return { pipeline, underused, recent }
 }
 
-export function NeighborhoodMap({ n }: { n: Neighborhood }) {
+export function NeighborhoodMap({ n, tiles }: { n: Neighborhood; tiles: Meta['tiles'] }) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const [layer, setLayer] = useState<Layer>('pipeline')
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [zoom, setZoom] = useState(0)
 
   useEffect(() => {
     if (!el.current) return
@@ -109,7 +124,44 @@ export function NeighborhoodMap({ n }: { n: Neighborhood }) {
       return
     }
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
+    m.on('zoomend', () => setZoom(m.getZoom()))
     m.on('load', () => {
+      setZoom(m.getZoom())
+      if (tiles) {
+        m.addSource('lots', { type: 'vector', url: `pmtiles://${tiles.url}`, promoteId: 'bbl' })
+        // Room to grow: every lot, colored by % of allowed floor area built
+        m.addLayer({
+          id: 'lots-capacity', type: 'fill', source: 'lots', 'source-layer': 'lots', minzoom: tiles.min_zoom,
+          paint: { 'fill-color': roomColor, 'fill-opacity': 0.8, 'fill-outline-color': '#ffffff' },
+        })
+        // Underused: only this neighborhood's underused lots (from the weekly JSON, by BBL)
+        m.addLayer({
+          id: 'lots-underused', type: 'fill', source: 'lots', 'source-layer': 'lots', minzoom: tiles.min_zoom,
+          paint: { 'fill-color': ['coalesce', ['feature-state', 'color'], 'rgba(0,0,0,0)'], 'fill-opacity': 0.75 },
+        })
+        for (const l of n.underused.lots) {
+          m.setFeatureState({ ...LOTS, id: l.bbl }, { color: UNDERUSED_GROUP_COLOR[UNDERUSED_GROUP[l.category]] })
+        }
+        m.on('mouseenter', 'lots-capacity', () => (m.getCanvas().style.cursor = 'pointer'))
+        m.on('mouseleave', 'lots-capacity', () => (m.getCanvas().style.cursor = ''))
+        m.on('click', 'lots-capacity', (e) => {
+          const f = e.features?.[0]
+          if (!f) return
+          const p = f.properties as { bbl: string; p?: number; z?: string; h?: number }
+          const div = document.createElement('div')
+          const t = document.createElement('strong')
+          t.textContent = `Lot ${p.bbl}`
+          const b = document.createElement('div')
+          b.textContent =
+            p.p != null
+              ? `${p.z ?? ''} · ${p.p}% of allowed floor area built`
+              : p.h
+                ? `${p.z ?? ''} · not counted (see "Room to grow" notes)`
+                : `${p.z ?? 'No zoning district'} · housing not allowed`
+          div.append(t, b)
+          new maplibregl.Popup({ closeButton: true, maxWidth: '280px' }).setLngLat(e.lngLat).setDOMContent(div).addTo(m)
+        })
+      }
       m.addSource('boundary', { type: 'geojson', data: { type: 'Feature', geometry: n.boundary, properties: {} } })
       m.addLayer({ id: 'boundary-fill', type: 'fill', source: 'boundary', paint: { 'fill-color': '#257de0', 'fill-opacity': 0.04 } })
       m.addLayer({ id: 'boundary-line', type: 'line', source: 'boundary', paint: { 'line-color': '#191919', 'line-width': 2, 'line-dasharray': [2, 1] } })
@@ -154,7 +206,7 @@ export function NeighborhoodMap({ n }: { n: Neighborhood }) {
       map.current = null
       setReady(false)
     }
-  }, [n])
+  }, [n, tiles])
 
   useEffect(() => {
     const m = map.current
@@ -166,7 +218,13 @@ export function NeighborhoodMap({ n }: { n: Neighborhood }) {
     m.setLayoutProperty('pipeline', 'visibility', layer === 'pipeline' ? 'visible' : 'none')
     m.setLayoutProperty('recent', 'visibility', layer === 'pipeline' ? 'visible' : 'none')
     m.setLayoutProperty('underused', 'visibility', layer === 'underused' ? 'visible' : 'none')
+    if (m.getLayer('lots-capacity')) {
+      m.setLayoutProperty('lots-capacity', 'visibility', layer === 'capacity' ? 'visible' : 'none')
+      m.setLayoutProperty('lots-underused', 'visibility', layer === 'underused' ? 'visible' : 'none')
+    }
   }, [n, layer, ready])
+
+  const lotsShown = tiles != null && zoom >= tiles.min_zoom
 
   const legend =
     layer === 'pipeline'
@@ -174,7 +232,12 @@ export function NeighborhoodMap({ n }: { n: Neighborhood }) {
           ...n.pipeline.stages.map((s) => ({ label: s.label, color: STAGE_COLOR[s.stage] })),
           { label: 'Recent filing (not yet verified)', color: STAGE_COLOR.under_review, ring: true },
         ]
-      : (Object.keys(UNDERUSED_GROUP_LABEL) as (keyof typeof UNDERUSED_GROUP_LABEL)[]).map((k) => ({
+      : layer === 'capacity'
+        ? [
+            ...ROOM_BINS.map((b) => ({ label: b.label, color: b.color })),
+            { label: 'Housing not allowed or not counted', color: NO_HOUSING_COLOR },
+          ]
+        : (Object.keys(UNDERUSED_GROUP_LABEL) as (keyof typeof UNDERUSED_GROUP_LABEL)[]).map((k) => ({
           label: UNDERUSED_GROUP_LABEL[k],
           color: UNDERUSED_GROUP_COLOR[k],
         }))
@@ -187,6 +250,11 @@ export function NeighborhoodMap({ n }: { n: Neighborhood }) {
         <label>
           <input type="radio" name="layer" checked={layer === 'pipeline'} onChange={() => setLayer('pipeline')} /> Coming soon
         </label>
+        {tiles && (
+          <label>
+            <input type="radio" name="layer" checked={layer === 'capacity'} onChange={() => setLayer('capacity')} /> Room to grow
+          </label>
+        )}
         <label>
           <input type="radio" name="layer" checked={layer === 'underused'} onChange={() => setLayer('underused')} /> Underused lots
         </label>
@@ -199,9 +267,15 @@ export function NeighborhoodMap({ n }: { n: Neighborhood }) {
       )}
       <div ref={el} hidden={failed} className="map" aria-label={`Map of ${n.name}. The same information is in the tables on this page.`} role="region" />
       <Legend items={legend} />
+      {layer === 'capacity' && !lotsShown && ready && (
+        <p className="map-hint" role="status">Zoom in to see each lot.</p>
+      )}
       <p className="source">
-        {layer === 'pipeline' ? 'Larger dots = more homes. ' : 'Larger dots = more unbuilt floor area allowed. '}
-        Tap a dot for details. Dashed line: neighborhood boundary (2020 NTA), which may not match how residents define the
+        {layer === 'pipeline' && 'Larger dots = more homes. Tap a dot for details. '}
+        {layer === 'underused' &&
+          (lotsShown ? 'Shaded lots are underused. ' : '') + 'Larger dots = more unbuilt floor area allowed. Tap a dot for details. '}
+        {layer === 'capacity' &&
+          'Each lot is shaded by how much of the floor area zoning allows is already built; darker = more room left. This is an estimate, not a zoning determination. Tap a lot for details. '} Dashed line: neighborhood boundary (2020 NTA), which may not match how residents define the
         area.
       </p>
     </section>

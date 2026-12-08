@@ -113,6 +113,20 @@ def fetch_geojson(ds: dict, out_path) -> int:
     return n
 
 
+def fetch_url(ds: dict, out_path) -> int:
+    """Plain file download (streamed). Returns size in bytes."""
+    req = urllib.request.Request(ds["url"], headers={"User-Agent": "nyc-housing-near-you-pipeline"})
+    size = 0
+    with urllib.request.urlopen(req, timeout=600, context=_SSL) as r, open(out_path, "wb") as f:
+        expected = int(r.headers.get("Content-Length") or 0)
+        while chunk := r.read(1 << 20):
+            f.write(chunk)
+            size += len(chunk)
+    if expected and size != expected:
+        raise RuntimeError(f"{ds['id']}: got {size} bytes, expected {expected}")
+    return size
+
+
 def _expected_count(ds: dict) -> int:
     params = {"$select": "count(*)"}
     if ds.get("where"):
@@ -126,15 +140,18 @@ def download(name: str) -> dict:
     now = dt.datetime.now(dt.timezone.utc)
     folder = RAW / name
     folder.mkdir(parents=True, exist_ok=True)
-    ext = "geojson" if ds["format"] == "geojson" else "csv"
+    ext = ds.get("ext") or ("geojson" if ds["format"] == "geojson" else "csv")
     out = folder / f"{name}_{now:%Y-%m-%d}.{ext}"
     print(f"{name} ({ds['id']}) -> {out.relative_to(REPO)}")
     tmp = out.with_suffix(out.suffix + ".part")
-    rows = fetch_geojson(ds, tmp) if ds["format"] == "geojson" else fetch_csv(ds, tmp)
-    expected = _expected_count(ds)
-    if rows != expected:
-        tmp.unlink()
-        raise RuntimeError(f"{name}: got {rows} rows, API reports {expected}")
+    if ds["format"] == "url":
+        rows = fetch_url(ds, tmp)  # bytes, checked against Content-Length
+    else:
+        rows = fetch_geojson(ds, tmp) if ds["format"] == "geojson" else fetch_csv(ds, tmp)
+        expected = _expected_count(ds)
+        if rows != expected:
+            tmp.unlink()
+            raise RuntimeError(f"{name}: got {rows} rows, API reports {expected}")
     tmp.replace(out)
     entry = {
         "dataset": name,
@@ -156,11 +173,12 @@ def main(argv: list[str]) -> None:
     if "--missing" in argv:
         # only datasets with no raw file yet (e.g. a new dataset on top of a cached data/raw)
         have = {e["dataset"] for e in json.loads(MANIFEST.read_text())} if MANIFEST.exists() else set()
-        argv = [n for n in DATASETS if n not in have]
+        wanted = [a for a in argv if a != "--missing"]
+        argv = [n for n in (wanted or DATASETS) if n not in have and (wanted or not DATASETS[n].get("on_demand"))]
         if not argv:
             print("All datasets already downloaded.")
             return
-    names = argv or list(DATASETS)
+    names = argv or [n for n in DATASETS if not DATASETS[n].get("on_demand")]
     unknown = [n for n in names if n not in DATASETS]
     if unknown:
         sys.exit(f"Unknown dataset(s): {unknown}. Choose from {list(DATASETS)}")

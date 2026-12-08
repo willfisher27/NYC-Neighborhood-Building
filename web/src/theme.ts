@@ -37,3 +37,14 @@ export const UNDERUSED_GROUP_COLOR = {
   parking: '#f47230',
   lowrise: '#00b894',
 } as const
+
+// Room to grow (lot map): sequential blue, darker = more of the allowed floor area still unbuilt.
+// Bins by % of allowed floor area built; lots where housing isn't allowed are neutral gray.
+export const ROOM_BINS: { label: string; max: number; color: string }[] = [
+  { label: 'Under 25% built', max: 25, color: '#0e3d7e' },
+  { label: '25–50%', max: 50, color: '#1b64be' },
+  { label: '50–75%', max: 75, color: '#338ced' },
+  { label: '75–100%', max: 100, color: '#84b9f3' },
+  { label: 'At or over 100%', max: Infinity, color: '#cce3fd' },
+]
+export const NO_HOUSING_COLOR = '#d9d9d9'

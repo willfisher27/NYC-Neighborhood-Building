@@ -2,7 +2,7 @@
 PY := .venv/bin/python
 PIPE := cd pipeline && ../$(PY)
 
-.PHONY: install pull build test dev web-build check
+.PHONY: install pull build tiles test dev web-build check
 
 install:            ## Python venv + pipeline deps + web deps
 	python3 -m venv .venv
@@ -14,6 +14,10 @@ pull:               ## Download raw data (all datasets) into data/raw/
 
 build:              ## Build processed data + web/public/data JSON
 	$(PIPE) -m nychousing.build
+
+tiles:              ## Lot map tiles: download MapPLUTO if needed, build PMTiles, upload to R2 if missing (needs tippecanoe + R2 keys in .env)
+	$(PIPE) -m nychousing.download --missing mappluto
+	$(PIPE) -m nychousing.tiles ensure
 
 test:               ## Metric unit tests + sanity checks (sanity skips if not built)
 	$(PIPE) -m pytest -q

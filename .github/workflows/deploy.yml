@@ -69,7 +69,21 @@ jobs:
 
       - name: Build processed data
         working-directory: pipeline
+        env:
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
         run: python -m nychousing.build
+
+      # Lot tiles change only with a new PLUTO release and are built + uploaded locally
+      # (`make tiles`; needs the 150 MB MapPLUTO + tippecanoe). Warn if this version is missing.
+      - name: Check lot tiles are on R2
+        working-directory: pipeline
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+        run: python -m nychousing.tiles check
 
       - name: Tests (metrics + sanity checks against DCP totals)
         working-directory: pipeline

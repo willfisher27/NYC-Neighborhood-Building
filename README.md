@@ -29,4 +29,6 @@ data/       raw/ and processed/ (gitignored, reproducible)
 
 ## Status
 
-Phase 1 (vertical slice). Every neighborhood page is generated, and Greenpoint (BK0101) has been checked by hand. Lot-polygon tiles (Phase 2), address lookup (Phase 3), and the recent DOB NOW filings layer (Phase 4) come next.
+Every neighborhood page is generated, and Greenpoint (BK0101) has been checked by hand. Done: the citywide comparison, recent DOB NOW filings (refreshed weekly), and lot-level map tiles on Cloudflare R2. Address lookup (Phase 3) comes next.
+
+Lot tiles are rebuilt only for a new PLUTO release: update `RELEASES["pluto"]` and the MapPLUTO URL in `pipeline/nychousing/config.py`, then `make tiles` (needs `tippecanoe` and the R2 keys in `.env`).

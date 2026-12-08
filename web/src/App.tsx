@@ -120,7 +120,7 @@ export default function App() {
           <Compare index={index} meta={meta} />
         ) : (
           <>
-            <NeighborhoodMap n={nta} />
+            <NeighborhoodMap n={nta} tiles={meta.tiles} />
             <Built n={nta} meta={meta} />
             <Pipeline n={nta} meta={meta} />
             <Capacity n={nta} meta={meta} citywidePct={meta.citywide.pct_built_std} />

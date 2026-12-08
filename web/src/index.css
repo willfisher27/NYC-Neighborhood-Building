@@ -137,3 +137,4 @@ caption { text-align: left; font-size: 13px; color: var(--text-secondary); paddi
 .swatch.ring { background: var(--surface); border: 2.5px solid; border-radius: 50%; }
 .recent { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--grid); }
 .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--note-bg); color: var(--text-secondary); margin-left: 8px; vertical-align: middle; }
+.map-hint { position: relative; margin: -44px 12px 12px; display: inline-block; background: var(--surface); padding: 4px 10px; border-radius: 6px; font-size: 13px; box-shadow: 0 1px 4px rgba(0,0,0,.15); z-index: 1; }
