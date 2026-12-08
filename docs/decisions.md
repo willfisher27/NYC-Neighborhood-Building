@@ -1,0 +1,81 @@
+# Decisions
+
+Format: one entry per decision. Add new entries at the bottom of the relevant section. When an open decision is settled, move it to "Decided" with the date and reasoning.
+
+## Decided
+
+**D1 — Capacity metric is % of allowed FAR built** (2026-12-05)
+Floor area, not units. Avoids invented unit-size assumptions. Acknowledged in the UI that floor area ≠ homes.
+
+**D2 — Underused lots are a separate measure** (2026-12-05)
+Vacant, parking, and low-rise commercial/warehouse lots where housing is allowed get their own inventory, distinct from the capacity %. Rules in methodology.md §4.
+
+**D3 — "Coming soon" uses permits/filings, with gaps acknowledged** (2026-12-05)
+Housing Database pipeline + recent DOB NOW filings. As-of-right projects invisible before DOB filing; permit ≠ construction start.
+
+**D4 — Regular DOB NOW pulls** (2026-12-05)
+Scheduled pulls layered as "recent, not yet verified" on top of the semiannual Housing Database. Cadence: see open decision O5.
+
+**D5 — Acknowledge data limits in the UI** (2026-12-05)
+Informal housing, geocoding failures, approximate neighborhood boundaries, not legal advice. Full list in methodology.md.
+
+**D6 — Neighborhood unit = 2020 NTA** (2026-12-05)
+
+**D7 — Don't duplicate CityTracker** (2026-12-05)
+No filing-level search, alerts, ACRIS sales, violations, or company directories. Focus on neighborhood aggregates, capacity, underused lots, resident-friendly explanation.
+
+**D8 — Capacity uses PLUTO's ResidFAR and AffResFAR** (2026-12-06)
+PLUTO 26v3 publishes both the standard and affordable-housing maximum FAR. Headline = % of standard max built; secondary = extra room with affordable housing. No custom City of Yes calculation for launch.
+
+**D9 — Underused-lot categories use specific building classes** (2026-12-06)
+Vacant (V0–V3, V9), surface parking (G6, G7, Z2, RP), garages (G1, shown separately), low-rise warehouses (E*), low-rise retail/auto (K1, K5, K6, K8, G2–G5, G8, GU, GW). Government vacant sites (V4–V8) excluded. Rules in methodology.md §4.
+
+**D10 — Build from major PLUTO releases** (2026-12-06)
+Monthly minor releases don't refresh `AffResFAR`, `TrnstZone` or the MIH flags, so mixing them can leave affordable FAR out of step with `ResidFAR`. Use quarterly major releases (26v1, 26v2, 26v3…) and record the version plus source-data dates on the site.
+
+**D11 — Hosting: Vercel (free Hobby) for the site + Cloudflare R2 for map tiles** (2026-12-08)
+- **Vercel Hobby:** static site, neighborhood data files, and the geocoder proxy (Vercel Function; Geoclient key stored as a Vercel environment variable). Limits that matter (checked Dec 2026): 100 GB Fast Data Transfer/month, 1M function invocations/month, 2 cron jobs.
+- **Cloudflare R2:** the PMTiles file(s). R2 doesn't charge for downloads (egress), which is what map tiles generate. The browser loads tiles directly from R2 with HTTP range requests; Vercel never serves them. Needs a CORS rule on the bucket allowing GET/HEAD with the `Range` header from the site's domain(s), including Vercel preview URLs.
+- **Why not Vercel Blob for tiles:** Hobby Blob includes only 1 GB storage and 10 GB downloads/month; blobs over 512 MB aren't cached; and going over a Hobby limit pauses the feature for up to 30 days instead of billing. The map could go dark right when the project gets attention. Fine for a low-traffic prototype only.
+- **Refreshes run on GitHub Actions** (not Vercel cron): pull data → rebuild processed files → upload new PMTiles to R2 (when PLUTO changes) → trigger a Vercel deploy (deploy hook or git push). Secrets: Socrata token, R2 access keys, Vercel deploy hook.
+- **Keep tiles lean:** only fields the map displays go in the tiles (BBL, category/color fields, % built). Full lot details load from a separate per-lot lookup when someone clicks.
+- **Version tile files** (e.g. `lots-26v3.pmtiles`) so a new upload never breaks the live site mid-deploy; the site points at the current filename.
+- **Non-commercial condition:** Vercel Hobby is non-commercial only (no financial gain for anyone involved: no ads, paid features, sponsorship, or building it as paid work). If that changes, move to Vercel Pro or Cloudflare Pages.
+- Re-check both providers' free-tier limits before launch; they change.
+
+## Open — propose options, then ask
+
+**O1 — Overall architecture**
+Mostly static (precomputed data + tiles served from a CDN) vs. app with a live database/API.
+_Lean:_ static-first. Precompute NTA aggregates and lot tiles in a build pipeline; only the address lookup needs a live call (geocoder). Cheapest to host, fastest to load.
+
+**O2 — Data pipeline language & storage**
+Options: Python (pandas/geopandas + DuckDB with spatial extension), Python + PostGIS, or Node.
+_Lean:_ Python + DuckDB (spatial) for transforms; outputs as Parquet/GeoParquet + JSON. Revisit PostGIS if we need live spatial queries.
+
+**O3 — Frontend framework**
+Options: plain Vite + TypeScript, React (Vite), SvelteKit, Next.js.
+_Lean:_ React or SvelteKit with Vite; static export.
+
+**O4 — Map library & tiles**
+Options: MapLibre GL JS + PMTiles (built with tippecanoe), Mapbox GL (paid), deck.gl, Leaflet (too slow for 858k lots).
+_Lean:_ MapLibre + PMTiles — free, no tile server, handles all lots.
+
+**O5 — DOB NOW refresh cadence & mechanism**
+Options: daily vs. weekly; GitHub Actions cron vs. other scheduler.
+_Lean:_ weekly GitHub Actions job that pulls, transforms, and redeploys.
+
+**O6 — Hosting** → decided, see D11.
+
+**O7 — Geocoder & how address lookup runs**
+Geoclient vs. Geoservice; called from the browser (key exposed) vs. a small serverless proxy (key hidden, can cache).
+_Lean:_ serverless proxy as a Vercel Function (per D11), with caching; nearby-pipeline query done client-side against a precomputed points file, or in the function.
+
+**O8 — Wide/narrow street adjustment (optional v2)**
+PLUTO 26v3 already carries City of Yes standard (`ResidFAR`) and affordable (`AffResFAR`) maximums, so launch uses those (see D8). Open question is only whether to add a street-width adjustment later, and where to source street width.
+
+**O9 — Charts library**
+Options: Observable Plot, Vega-Lite, Recharts, ECharts.
+
+**O10 — Analytics / privacy**
+Whether to log address searches at all. _Lean:_ no address logging; privacy-friendly page analytics only.
