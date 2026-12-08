@@ -49,9 +49,15 @@ Resolves O2. Transforms run in Python with DuckDB for joins, aggregation and spa
 **D13 — Frontend: React + Vite + TypeScript, static build** (2026-12-08)
 Resolves O3. Chosen for its ecosystem (mature MapLibre wrappers), easy static deploy to Vercel, and familiarity to contributors.
 
+**D14 — Architecture: static-first, MapLibre GL + PMTiles** (2026-12-08)
+Resolves O1 and O4. The pipeline precomputes neighborhood JSON, per-block lot lookup files, and compact point files (pipeline projects, underused lots) with NY State Plane coordinates. "Near this address" runs in the browser: the geocoder function returns BBL + coordinates, then the browser filters the point files by distance (Euclidean in EPSG:2263 feet). Lot tiles are PMTiles on R2, drawn with MapLibre GL. Revisit (add a database) only if a feature needs ad-hoc queries over all lots.
+
+**D15 — Charts: Recharts** (2026-12-08)
+Resolves O9. Native React components; easiest to wire chart interactions to the map. Restyle the defaults and add a data table under each chart for screen readers.
+
 ## Open — propose options, then ask
 
-**O1 — Overall architecture**
+**O1 — Overall architecture** → decided, see D14.
 Mostly static (precomputed data + tiles served from a CDN) vs. app with a live database/API.
 _Lean:_ static-first. Precompute NTA aggregates and lot tiles in a build pipeline; only the address lookup needs a live call (geocoder). Cheapest to host, fastest to load.
 
@@ -67,7 +73,7 @@ _Lean:_ Python + DuckDB (spatial) for transforms; outputs as Parquet/GeoParquet 
 Options: plain Vite + TypeScript, React (Vite), SvelteKit, Next.js.
 _Lean:_ React or SvelteKit with Vite; static export.
 
-**O4 — Map library & tiles**
+**O4 — Map library & tiles** → decided, see D14.
 Options: MapLibre GL JS + PMTiles (built with tippecanoe), Mapbox GL (paid), deck.gl, Leaflet (too slow for 858k lots).
 _Lean:_ MapLibre + PMTiles — free, no tile server, handles all lots.
 
@@ -84,8 +90,11 @@ _Lean:_ serverless proxy as a Vercel Function (per D11), with caching; nearby-pi
 **O8 — Wide/narrow street adjustment (optional v2)**
 PLUTO 26v3 already carries City of Yes standard (`ResidFAR`) and affordable (`AffResFAR`) maximums, so launch uses those (see D8). Open question is only whether to add a street-width adjustment later, and where to source street width.
 
-**O9 — Charts library**
+**O9 — Charts library** → decided, see D15.
 Options: Observable Plot, Vega-Lite, Recharts, ECharts.
+
+**O11 — Basemap** (new, 2026-12-08)
+The map needs a background street map. Phase 1 uses **OpenFreeMap** (`tiles.openfreemap.org`, Positron style): free, no API key, no usage limits stated, OpenStreetMap data. Alternatives: Protomaps basemap PMTiles self-hosted on R2 (no third-party dependency, ~100 MB+ NYC extract to host); MapTiler/Stadia free tiers (need a key, have usage caps). _Lean:_ keep OpenFreeMap for now; move to a self-hosted Protomaps extract on R2 before launch if reliability matters. **Needs your confirmation.**
 
 **O10 — Analytics / privacy**
 Whether to log address searches at all. _Lean:_ no address logging; privacy-friendly page analytics only.

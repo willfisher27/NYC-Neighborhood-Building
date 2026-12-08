@@ -1,0 +1,213 @@
+"""Build processed data and the static JSON the website reads.
+
+Usage:
+    python -m nychousing.build
+
+Writes:
+    data/processed/lot_metrics.parquet, hdb.parquet      (full detail, gitignored)
+    web/public/data/meta.json                            (sources, versions, dates)
+    web/public/data/ntas.json                            (one row per NTA, headline numbers)
+    web/public/data/nta/<NTA>.json                       (everything one neighborhood page needs)
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import math
+import shutil
+import sys
+
+from . import metrics
+from .config import PROCESSED, RELEASES, WEB_DATA
+from .stage import connect, stage_all
+
+
+def _clean(v):
+    if isinstance(v, float):
+        if math.isnan(v) or math.isinf(v):
+            return None
+        # keep coordinate precision (~10 cm); large areas/counts don't need decimals
+        return round(v, 6) if abs(v) < 1000 else round(v, 1)
+    if isinstance(v, (dt.date, dt.datetime)):
+        return v.isoformat()
+    return v
+
+
+def rows(con, sql: str, params: list | None = None) -> list[dict]:
+    cur = con.execute(sql, params or [])
+    cols = [d[0] for d in cur.description]
+    return [{c: _clean(v) for c, v in zip(cols, r)} for r in cur.fetchall()]
+
+
+def one(con, sql: str, params: list | None = None) -> dict | None:
+    r = rows(con, sql, params)
+    return r[0] if r else None
+
+
+def nta_payload(con, code: str, years: list[int]) -> dict:
+    info = one(
+        con,
+        """SELECT nta2020 AS code, ntaname AS name, boroname AS borough, ntatype,
+                  cdta2020, cdtaname,
+                  ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, 0.00003)) AS boundary
+           FROM nta WHERE nta2020 = ?""",
+        [code],
+    )
+    info["boundary"] = json.loads(info["boundary"])
+
+    built = {r["year"]: r for r in rows(con, "SELECT * EXCLUDE (nta2020) FROM nta_built WHERE nta2020 = ?", [code])}
+    series, cum = [], 0.0
+    for y in years:
+        r = built.get(y, {})
+        net = r.get("net") or 0
+        cum += net
+        series.append({
+            "year": y,
+            "new_building": r.get("new_building") or 0,
+            "alteration": r.get("alteration") or 0,
+            "demolition": r.get("demolition") or 0,
+            "net": net,
+            "cumulative": cum,
+        })
+
+    permits = {r["year"]: r for r in rows(con, "SELECT * EXCLUDE (nta2020) FROM nta_permits WHERE nta2020 = ?", [code])}
+    permit_series = [{"year": y, "net": (permits.get(y) or {}).get("net") or 0,
+                      "jobs": (permits.get(y) or {}).get("jobs") or 0} for y in years]
+
+    stage_rows = {r["status_code"]: r for r in rows(con, "SELECT * FROM nta_pipeline WHERE nta2020 = ?", [code])}
+    stages = []
+    for sc in (1, 2, 3, 4):
+        key, label = metrics.STAGES[sc]
+        r = stage_rows.get(sc, {})
+        stages.append({"stage": key, "label": label, "units": r.get("net") or 0, "jobs": r.get("jobs") or 0})
+
+    projects = rows(
+        con,
+        """SELECT job_number AS job, job_type AS type, status_code, address, bbl,
+                  classanet AS units, hpdaffrdbl AS affordable_units,
+                  datefiled AS filed, datepermit AS permitted, floorsprop AS floors,
+                  round(latitude, 6) AS lat, round(longitude, 6) AS lon
+           FROM hdb
+           WHERE nta2020 = ? AND status_code BETWEEN 1 AND 4 AND classanet <> 0
+           ORDER BY abs(classanet) DESC, job_number""",
+        [code],
+    )
+    for p in projects:
+        p["stage"] = metrics.STAGES[p.pop("status_code")][0]
+
+    capacity = one(con, "SELECT * EXCLUDE (nta2020) FROM nta_capacity WHERE nta2020 = ?", [code]) or {}
+
+    summary = {r["category"]: r for r in rows(con, "SELECT * EXCLUDE (nta2020) FROM nta_underused WHERE nta2020 = ?", [code])}
+    underused_summary = [
+        {"category": k, "label": label, **{f: (summary.get(k) or {}).get(f) or 0 for f in ("lots", "acres", "unused_area")}}
+        for k, label in metrics.UNDERUSED_CATEGORIES.items()
+    ]
+    underused_lots = rows(
+        con,
+        """SELECT bbl, address, underused_category AS category, bldgclass, zonedist1,
+                  lotarea, built_area, round(allowed_std_area) AS allowed_area,
+                  round(greatest(allowed_std_area - built_area, 0)) AS unused_area,
+                  pct_built_std AS pct_built, numfloors,
+                  flag_landmark, flag_histdist, flag_edesig, flag_city_owned,
+                  round(latitude, 6) AS lat, round(longitude, 6) AS lon
+           FROM lot_metrics
+           WHERE nta2020 = ? AND underused_category IS NOT NULL
+           ORDER BY unused_area DESC""",
+        [code],
+    )
+    excluded_nb = one(
+        con, "SELECT count(*) AS n FROM lot_metrics WHERE nta2020 = ? AND has_active_nb", [code]
+    )["n"]
+
+    return {
+        **info,
+        "built": {"series": series, "total": cum},
+        "permits": permit_series,
+        "pipeline": {
+            "stages": stages,
+            "early_units": sum(s["units"] for s in stages[:2]),
+            "late_units": sum(s["units"] for s in stages[2:]),
+            "projects": projects,
+        },
+        "capacity": capacity,
+        "underused": {
+            "summary": underused_summary,
+            "lots": underused_lots,
+            "excluded_active_new_building": excluded_nb,
+        },
+    }
+
+
+def main(argv: list[str]) -> None:
+    PROCESSED.mkdir(parents=True, exist_ok=True)
+    con = connect()
+    print("Staging raw files…")
+    stage_info = stage_all(con)
+    for name, entry in stage_info["files"].items():
+        print(f"  {name}: {entry['file']} ({entry['rows']:,} rows, pulled {entry['pulled_at']})")
+    print(f"  lot → NTA: {stage_info['lot_nta_assignment']}")
+
+    print("Computing metrics…")
+    metrics.run_all(con)
+    con.execute(f"COPY (SELECT * FROM lot_metrics) TO '{PROCESSED / 'lot_metrics.parquet'}' (FORMAT parquet)")
+    con.execute(f"COPY (SELECT * FROM hdb) TO '{PROCESSED / 'hdb.parquet'}' (FORMAT parquet)")
+
+    max_year = con.execute("SELECT max(compltyear) FROM hdb WHERE status_code = 5").fetchone()[0]
+    years = list(range(2010, max_year + 1))
+
+    citywide = one(
+        con,
+        """SELECT
+             (SELECT sum(classanet) FROM hdb WHERE status_code = 5 AND compltyear >= 2010) AS built_net,
+             (SELECT sum(classanet) FROM hdb WHERE status_code BETWEEN 1 AND 4) AS pipeline_net,
+             (SELECT sum(built_area) / sum(allowed_std_area) FROM lot_metrics WHERE capacity_eligible) AS pct_built_std,
+             (SELECT count(*) FROM lot_metrics WHERE underused_category IS NOT NULL) AS underused_lots""",
+    )
+    for k in ("lot_nta_assignment",):
+        citywide[k] = stage_info[k]
+
+    print("Writing web data…")
+    if WEB_DATA.exists():
+        shutil.rmtree(WEB_DATA)
+    (WEB_DATA / "nta").mkdir(parents=True)
+
+    index = rows(
+        con,
+        """SELECT n.nta2020 AS code, n.ntaname AS name, n.boroname AS borough,
+                  n.ntatype <> '0' AS non_residential,
+                  coalesce(b.built, 0) AS built_net,
+                  coalesce(p.pipeline, 0) AS pipeline_net,
+                  c.pct_built_std, c.extra_aff_pct,
+                  coalesce(u.lots, 0) AS underused_lots, coalesce(u.acres, 0) AS underused_acres
+           FROM nta n
+           LEFT JOIN (SELECT nta2020, sum(net) AS built FROM nta_built GROUP BY 1) b USING (nta2020)
+           LEFT JOIN (SELECT nta2020, sum(net) AS pipeline FROM nta_pipeline GROUP BY 1) p USING (nta2020)
+           LEFT JOIN nta_capacity c USING (nta2020)
+           LEFT JOIN (SELECT nta2020, sum(lots) AS lots, sum(acres) AS acres FROM nta_underused GROUP BY 1) u USING (nta2020)
+           ORDER BY n.boroname, n.ntaname""",
+    )
+    (WEB_DATA / "ntas.json").write_text(json.dumps(index, separators=(",", ":")))
+
+    for n in index:
+        payload = nta_payload(con, n["code"], years)
+        (WEB_DATA / "nta" / f"{n['code']}.json").write_text(json.dumps(payload, separators=(",", ":")))
+
+    meta = {
+        "built_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "releases": RELEASES,
+        "sources": {
+            name: {k: e[k] for k in ("id", "title", "pulled_at", "rows")}
+            for name, e in stage_info["files"].items()
+        },
+        "years": [years[0], years[-1]],
+        "citywide": citywide,
+        "underused_categories": metrics.UNDERUSED_CATEGORIES,
+    }
+    (WEB_DATA / "meta.json").write_text(json.dumps(meta, indent=2))
+    print(f"  {len(index)} neighborhoods → {WEB_DATA}")
+    print(f"  citywide: {citywide}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

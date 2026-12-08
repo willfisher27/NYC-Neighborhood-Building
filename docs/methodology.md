@@ -5,8 +5,8 @@ This is the source of truth for every metric shown in the dashboard. Code must m
 ## Geography
 - **Neighborhood** = 2020 NTA.
   - Housing Database jobs: use the file's own `NTA2020` field.
-  - PLUTO lots: PLUTO has **no NTA field**, so assign by spatial join of the lot point (`Latitude`/`Longitude`) to 2020 NTA boundaries. (Alternative: `BCT2020` → NTA via DCP's 2020 tract-to-NTA equivalency, since NTAs are built from tracts. Pick one and use it everywhere.)
-- Exclude park-cemetery-airport NTAs from rankings (they have almost no housing).
+  - PLUTO lots: PLUTO has **no NTA field**, so assign by spatial join of the lot point (`Latitude`/`Longitude`) to 2020 NTA boundaries (`9nt8-h7nd`). **Fallback** for lots with no coordinates or whose point falls outside every NTA (piers, shoreline): the NTA that most other lots in the same 2020 census tract (`BCT2020`) joined to. NTAs are built from whole tracts, so this is exact in practice. Lots still unassigned are left out of neighborhood totals; the build logs the count.
+- Exclude park-cemetery-airport NTAs from rankings (they have almost no housing): `ntatype ≠ 0` in the NTA file (Rikers, special areas, cemeteries, airports, parks).
 
 ## 1. Built over time
 - **Source:** DCP Housing Database (project-level).
@@ -69,7 +69,7 @@ pct_built_NTA = Σ built_area / Σ allowed_area   (over eligible lots in the NTA
 - `BldgArea` is known: exclude lots where `BldgArea = 0 AND NumBldgs > 0` (area not available) and `AreaSource = '0'`
 - `LotArea > 0`
 
-**Exclude** from totals: `LandUse` 07 (transportation & utility) and 09 (open space, including community gardens `QG` and park vacant lots `Q0`), cemeteries (`BldgClass Z8`), NYCHA (`OwnerName` = NYC Housing Authority; confirm the normalized spelling in the data), lots where `PLUTOMapID` isn't 1 (in PLUTO only, or underwater).
+**Exclude** from totals: `LandUse` 07 (transportation & utility) and 09 (open space, including community gardens `QG` and park vacant lots `Q0`), cemeteries (`BldgClass Z8`), lots with no land-use code that aren't housing (`BldgClass` Z7 easements, Z9 miscellaneous, Y5; PLUTO leaves `LandUse` blank for R0, Y5, Z7, Z9 — Z9 includes federal park land, co-op grounds and DOT sites; R0 and other condo billing lots stay in), NYCHA (`OwnerName` starting `NYC HOUSING AUTHORITY`; checked 2026-12-08 in 26v3: 826 lots with exactly that name plus 2 variants with extra text, one with a double space, so match `^NYC\s+HOUSING AUTHORITY`), lots where `PLUTOMapID` isn't 1 (in PLUTO only, or underwater).
 
 **Split lots where only a minor part allows housing:** PLUTO's `AffResFAR` falls back to `ZoneDist2–4` when `ZoneDist1` doesn't allow residential, but `ResidFAR` doesn't. Lots with `ResidFAR = 0 AND AffResFAR > 0` are excluded from capacity totals (housing is allowed on only part of the lot, and we can't tell how much) but counted in a "partly residential zoning" note.
 
@@ -101,7 +101,11 @@ Only lots where housing is allowed (`ResidFAR > 0`, `ZoneDist1 ≠ 'PARK'`).
 
 Community gardens are already out: PLUTO reclassifies GreenThumb gardens on vacant lots to `QG` (land use 09), and vacant lots zoned PARK to `Q0`.
 
-**Exclude:** NYCHA; `LotType` 8 (alley lot, too narrow to build) and 9 (submerged); lots under 2,000 sq ft; lots with an active new-building job in the Housing Database or recent DOB NOW filings (avoid double-counting).
+**Exclude:** NYCHA; `LotType` 8 (alley lot, too narrow to build) and 9 (submerged); lots under 2,000 sq ft; lots with an active new-building job in the Housing Database or recent DOB NOW filings (avoid double-counting). Until the DOB NOW layer is built (Phase 4), only Housing Database jobs (`Job_Type = New Building`, status 1–4, same BBL) are used.
+
+**Unknown floor area:** the warehouse and low-rise retail/auto rules need `pct_built_std`, so lots whose `BldgArea` is unknown (`BldgArea = 0 AND NumBldgs > 0`, or `AreaSource = '0'`) can't qualify for those two categories. Vacant, parking and garage lots don't depend on floor area.
+
+**Map display:** a point map can only show 3 colors that stay distinguishable for color-blind readers, so the map folds the five categories into three groups: vacant; parking (surface lots + garages); low-rise warehouse, retail & auto. Tables keep all five.
 
 **Flag:** landmarks, historic districts, (E) designations (`EDesigNum` not null: environmental cleanup or noise requirements), city-owned (`OwnerType = 'C'`; interesting in its own right as public land).
 

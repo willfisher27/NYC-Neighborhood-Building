@@ -1,0 +1,27 @@
+# NYC Housing Near You — one-command pipeline and site.
+PY := .venv/bin/python
+PIPE := cd pipeline && ../$(PY)
+
+.PHONY: install pull build test dev web-build check
+
+install:            ## Python venv + pipeline deps + web deps
+	python3 -m venv .venv
+	$(PY) -m pip install -q -r pipeline/requirements.txt
+	cd web && npm install
+
+pull:               ## Download raw data (all datasets) into data/raw/
+	$(PIPE) -m nychousing.download $(DATASETS)
+
+build:              ## Build processed data + web/public/data JSON
+	$(PIPE) -m nychousing.build
+
+test:               ## Metric unit tests + sanity checks (sanity skips if not built)
+	$(PIPE) -m pytest -q
+
+dev:                ## Local dev server at http://localhost:5173
+	cd web && npm run dev
+
+web-build:          ## Production build of the static site into web/dist/
+	cd web && npm run build
+
+check: test web-build

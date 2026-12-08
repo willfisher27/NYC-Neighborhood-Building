@@ -1,0 +1,159 @@
+"""Download raw datasets from NYC Open Data into data/raw/.
+
+Usage:
+    python -m nychousing.download            # all datasets
+    python -m nychousing.download pluto nta  # specific ones
+
+Raw files are immutable: each pull writes a new dated file and appends an entry
+(dataset, file, pull time, row count) to data/raw/manifest.json.
+"""
+
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import io
+import json
+import os
+import ssl
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+from .config import DATASETS, MANIFEST, RAW, REPO, SOCRATA_BASE
+
+PAGE = 50_000
+
+try:  # python.org builds on macOS ship without a CA bundle
+    import certifi
+
+    _SSL = ssl.create_default_context(cafile=certifi.where())
+except ImportError:  # pragma: no cover
+    _SSL = ssl.create_default_context()
+
+
+def _load_env() -> None:
+    env = REPO / ".env"
+    if not env.exists():
+        return
+    for line in env.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip(), v.strip())
+
+
+def _get(url: str, retries: int = 4) -> bytes:
+    headers = {"User-Agent": "nyc-housing-near-you-pipeline"}
+    token = os.environ.get("SOCRATA_APP_TOKEN")
+    if token:
+        headers["X-App-Token"] = token
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=300, context=_SSL) as r:
+                return r.read()
+        except Exception as e:  # network hiccups / 5xx from Socrata
+            if attempt == retries - 1:
+                raise
+            wait = 5 * (attempt + 1)
+            print(f"  retry in {wait}s after error: {e}", file=sys.stderr)
+            time.sleep(wait)
+    raise RuntimeError("unreachable")
+
+
+def _columns(ds: dict) -> list[str] | None:
+    if ds.get("select"):
+        return ds["select"]
+    if ds.get("exclude"):
+        meta = json.loads(_get(f"{SOCRATA_BASE}/api/views/{ds['id']}.json"))
+        return [
+            c["fieldName"]
+            for c in meta["columns"]
+            if not c["fieldName"].startswith(":") and c["fieldName"] not in ds["exclude"]
+        ]
+    return None
+
+
+def fetch_csv(ds: dict, out_path) -> int:
+    cols = _columns(ds)
+    rows = 0
+    offset = 0
+    with open(out_path, "w", newline="") as f:
+        writer = None
+        while True:
+            params = {"$limit": PAGE, "$offset": offset, "$order": ":id"}
+            if cols:
+                params["$select"] = ",".join(cols)
+            url = f"{SOCRATA_BASE}/resource/{ds['id']}.csv?" + urllib.parse.urlencode(params)
+            reader = csv.reader(io.StringIO(_get(url).decode("utf-8")))
+            header = next(reader, None)
+            page = list(reader)
+            if writer is None:
+                writer = csv.writer(f)
+                writer.writerow(header)
+            writer.writerows(page)
+            rows += len(page)
+            print(f"  {ds['id']}: {rows:,} rows")
+            if len(page) < PAGE:
+                break
+            offset += PAGE
+    return rows
+
+
+def fetch_geojson(ds: dict, out_path) -> int:
+    url = f"{SOCRATA_BASE}/resource/{ds['id']}.geojson?$limit=100000"
+    body = _get(url)
+    n = len(json.loads(body)["features"])
+    out_path.write_bytes(body)
+    return n
+
+
+def _expected_count(ds: dict) -> int:
+    url = f"{SOCRATA_BASE}/resource/{ds['id']}.json?$select=count(*)"
+    return int(json.loads(_get(url))[0]["count"])
+
+
+def download(name: str) -> dict:
+    ds = DATASETS[name]
+    now = dt.datetime.now(dt.timezone.utc)
+    folder = RAW / name
+    folder.mkdir(parents=True, exist_ok=True)
+    ext = "geojson" if ds["format"] == "geojson" else "csv"
+    out = folder / f"{name}_{now:%Y-%m-%d}.{ext}"
+    print(f"{name} ({ds['id']}) -> {out.relative_to(REPO)}")
+    tmp = out.with_suffix(out.suffix + ".part")
+    rows = fetch_geojson(ds, tmp) if ds["format"] == "geojson" else fetch_csv(ds, tmp)
+    expected = _expected_count(ds)
+    if rows != expected:
+        tmp.unlink()
+        raise RuntimeError(f"{name}: got {rows} rows, API reports {expected}")
+    tmp.replace(out)
+    entry = {
+        "dataset": name,
+        "id": ds["id"],
+        "title": ds["title"],
+        "file": str(out.relative_to(REPO)),
+        "pulled_at": now.isoformat(timespec="seconds"),
+        "rows": rows,
+    }
+    manifest = json.loads(MANIFEST.read_text()) if MANIFEST.exists() else []
+    manifest.append(entry)
+    MANIFEST.write_text(json.dumps(manifest, indent=2))
+    print(f"  done: {rows:,} rows")
+    return entry
+
+
+def main(argv: list[str]) -> None:
+    _load_env()
+    names = argv or list(DATASETS)
+    unknown = [n for n in names if n not in DATASETS]
+    if unknown:
+        sys.exit(f"Unknown dataset(s): {unknown}. Choose from {list(DATASETS)}")
+    for n in names:
+        download(n)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

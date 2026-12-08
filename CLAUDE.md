@@ -55,10 +55,10 @@ CityTracker (citytracker.ai) already does filing-level search, alerts, ACRIS sal
 - **Phase 5 — Polish & publish:** methodology page, acknowledgements, accessibility, performance, hosting.
 
 ## Commands
-_(Fill in once the stack is chosen.)_
-- Install:
-- Pull raw data:
-- Build processed data:
-- Build tiles:
-- Run dev server:
-- Test:
+Stack: Python + DuckDB pipeline (`pipeline/`), React + Vite + TypeScript site (`web/`). See D12–D15.
+- Install: `make install`
+- Pull raw data: `make pull` (or `make pull DATASETS="pluto nta"`)
+- Build processed data: `make build` (writes `data/processed/` and `web/public/data/`)
+- Build tiles: _(Phase 2)_
+- Run dev server: `make dev`
+- Test: `make test`

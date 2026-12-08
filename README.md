@@ -1,0 +1,32 @@
+# NYC Housing Near You
+
+A free public dashboard showing how housing is changing in each NYC neighborhood: homes built since 2010, what's coming, how much of the floor area zoning allows has been built, and underused lots where housing is allowed.
+
+Built entirely from NYC Open Data. Method: [`docs/methodology.md`](docs/methodology.md). Sources: [`docs/data-sources.md`](docs/data-sources.md). Decisions: [`docs/decisions.md`](docs/decisions.md).
+
+## Quick start
+
+Requires Python 3.12+ and Node 22+.
+
+```sh
+make install   # .venv + pipeline deps + web deps
+make pull      # download Housing Database, PLUTO, NTA boundaries (~250 MB, a few minutes)
+make build     # compute metrics → data/processed/ and web/public/data/
+make test      # metric unit tests + sanity checks vs. DCP's published totals
+make dev       # http://localhost:5173  (#BK0101 = Greenpoint)
+```
+
+Optional: put a Socrata app token in `.env` (see `.env.example`) to avoid throttling.
+
+## Layout
+
+```
+pipeline/   Python + DuckDB: download.py (raw pulls + manifest), stage.py (types, lot→NTA), metrics.py (methodology), build.py (JSON for the site)
+web/        React + Vite + TypeScript static site (MapLibre map, Recharts charts)
+docs/       methodology, data sources, decisions, field references
+data/       raw/ and processed/ (gitignored, reproducible)
+```
+
+## Status
+
+Phase 1 (vertical slice). Every neighborhood page is generated, and Greenpoint (BK0101) has been checked by hand. Lot-polygon tiles (Phase 2), address lookup (Phase 3), and the recent DOB NOW filings layer (Phase 4) come next.
