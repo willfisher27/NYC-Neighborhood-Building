@@ -43,17 +43,27 @@ Monthly minor releases don't refresh `AffResFAR`, `TrnstZone` or the MIH flags, 
 - **Non-commercial condition:** Vercel Hobby is non-commercial only (no financial gain for anyone involved: no ads, paid features, sponsorship, or building it as paid work). If that changes, move to Vercel Pro or Cloudflare Pages.
 - Re-check both providers' free-tier limits before launch; they change.
 
+**D12 — Data pipeline: Python + DuckDB (spatial extension)** (2026-12-08)
+Resolves O2. Transforms run in Python with DuckDB for joins, aggregation and spatial work (lot → NTA), writing Parquet/GeoParquet and JSON. No database server. pytest for metric tests. Runs in GitHub Actions. Revisit PostGIS only if live spatial queries become necessary.
+
+**D13 — Frontend: React + Vite + TypeScript, static build** (2026-12-08)
+Resolves O3. Chosen for its ecosystem (mature MapLibre wrappers), easy static deploy to Vercel, and familiarity to contributors.
+
 ## Open — propose options, then ask
 
 **O1 — Overall architecture**
 Mostly static (precomputed data + tiles served from a CDN) vs. app with a live database/API.
 _Lean:_ static-first. Precompute NTA aggregates and lot tiles in a build pipeline; only the address lookup needs a live call (geocoder). Cheapest to host, fastest to load.
 
-**O2 — Data pipeline language & storage**
+**O2 — Data pipeline language & storage** → decided, see D12.
+
+~~**O2 — Data pipeline language & storage**~~
 Options: Python (pandas/geopandas + DuckDB with spatial extension), Python + PostGIS, or Node.
 _Lean:_ Python + DuckDB (spatial) for transforms; outputs as Parquet/GeoParquet + JSON. Revisit PostGIS if we need live spatial queries.
 
-**O3 — Frontend framework**
+**O3 — Frontend framework** → decided, see D13.
+
+~~**O3 — Frontend framework**~~
 Options: plain Vite + TypeScript, React (Vite), SvelteKit, Next.js.
 _Lean:_ React or SvelteKit with Vite; static export.
 
