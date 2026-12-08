@@ -3,12 +3,14 @@ import type { MouseEvent } from 'react'
 import { Acknowledgements } from './components/Acknowledgements'
 import { Built } from './components/Built'
 import { Capacity } from './components/Capacity'
+import { Compare } from './components/Compare'
 import { NeighborhoodMap } from './components/NeighborhoodMap'
 import { Pipeline } from './components/Pipeline'
 import { Underused } from './components/Underused'
 import type { Meta, Neighborhood, NtaIndexRow } from './types'
 
 const DEFAULT_NTA = 'BK0101' // Greenpoint: the Phase 1 vertical slice
+const COMPARE = 'COMPARE'
 
 const codeFromHash = () => window.location.hash.replace('#', '').toUpperCase() || DEFAULT_NTA
 
@@ -44,6 +46,8 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    window.scrollTo(0, 0)
+    if (code === COMPARE) return
     let live = true
     getJson<Neighborhood>(`/data/nta/${code}.json`)
       .then((d) => live && setNta(d))
@@ -65,7 +69,8 @@ export default function App() {
         <p role="alert">Something went wrong loading the data. {error}</p>
       </main>
     )
-  if (!meta || !nta)
+  const isCompare = code === COMPARE
+  if (!meta || (!isCompare && !nta))
     return (
       <main className="page">
         <p aria-live="polite">Loading…</p>
@@ -78,12 +83,13 @@ export default function App() {
         <div className="page">
           <p className="eyebrow">NYC Housing Near You</p>
           <h1>
-            {nta.name}
-            <span className="borough">{nta.borough}</span>
+            {isCompare || !nta ? 'Compare neighborhoods' : nta.name}
+            {!isCompare && nta && <span className="borough">{nta.borough}</span>}
           </h1>
           <label className="picker">
             <span>Neighborhood</span>
-            <select value={code} onChange={(e) => (window.location.hash = e.target.value)}>
+            <select value={isCompare ? '' : code} onChange={(e) => (window.location.hash = e.target.value)}>
+              {isCompare && <option value="">Choose a neighborhood…</option>}
               {Object.entries(byBorough).map(([boro, rows]) => (
                 <optgroup key={boro} label={boro}>
                   {rows.map((r) => (
@@ -95,6 +101,10 @@ export default function App() {
               ))}
             </select>
           </label>
+          <a className="compare-link" href={isCompare ? `#${DEFAULT_NTA}` : '#compare'}>
+            {isCompare ? '← Back to a neighborhood' : 'Compare all neighborhoods →'}
+          </a>
+          {!isCompare && (
           <nav className="jump" aria-label="Sections">
             <a href="#built" onClick={(e) => jump(e, 'built')}>Built</a>
             <a href="#pipeline" onClick={(e) => jump(e, 'pipeline')}>Coming soon</a>
@@ -102,14 +112,21 @@ export default function App() {
             <a href="#underused" onClick={(e) => jump(e, 'underused')}>Underused lots</a>
             <a href="#about" onClick={(e) => jump(e, 'about')}>About the data</a>
           </nav>
+          )}
         </div>
       </header>
       <main className="page">
-        <NeighborhoodMap n={nta} />
-        <Built n={nta} meta={meta} />
-        <Pipeline n={nta} meta={meta} />
-        <Capacity n={nta} meta={meta} citywidePct={meta.citywide.pct_built_std} />
-        <Underused n={nta} meta={meta} />
+        {isCompare || !nta ? (
+          <Compare index={index} meta={meta} />
+        ) : (
+          <>
+            <NeighborhoodMap n={nta} />
+            <Built n={nta} meta={meta} />
+            <Pipeline n={nta} meta={meta} />
+            <Capacity n={nta} meta={meta} citywidePct={meta.citywide.pct_built_std} />
+            <Underused n={nta} meta={meta} />
+          </>
+        )}
       </main>
       <div className="page">
         <Acknowledgements meta={meta} />

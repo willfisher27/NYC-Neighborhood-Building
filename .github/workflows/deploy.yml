@@ -1,0 +1,89 @@
+name: Build data and deploy
+
+# D19: GitHub Actions pulls data, builds, tests, and deploys prebuilt output to Vercel.
+# Scheduled refreshes wait on O5 (DOB NOW cadence); for now: on push to main or by hand.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      fresh_data:
+        description: "Ignore the cached raw data and re-download everything"
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check deploy secrets
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "::warning::Vercel secrets not set; building and testing only, no deploy."
+            echo "DEPLOY=false" >> "$GITHUB_ENV"
+          else
+            echo "DEPLOY=true" >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r pipeline/requirements.txt
+
+      - name: Week key for the raw-data cache
+        id: week
+        run: echo "key=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore raw data (weekly cache)
+        id: rawcache
+        if: ${{ !inputs.fresh_data }}
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: raw-${{ steps.week.outputs.key }}
+
+      - name: Pull raw data
+        if: steps.rawcache.outputs.cache-hit != 'true'
+        working-directory: pipeline
+        run: python -m nychousing.download
+
+      - name: Build processed data
+        working-directory: pipeline
+        run: python -m nychousing.build
+
+      - name: Tests (metrics + sanity checks against DCP totals)
+        working-directory: pipeline
+        run: python -m pytest -q
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install web deps
+        working-directory: web
+        run: npm ci
+
+      - name: Build site
+        if: env.DEPLOY != 'true'
+        working-directory: web
+        run: npm run build
+
+      - name: Vercel build + deploy (production)
+        if: env.DEPLOY == 'true'
+        working-directory: web
+        run: |
+          npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN" | tee deploy-url.txt
+          echo "Deployed: $(tail -1 deploy-url.txt)" >> "$GITHUB_STEP_SUMMARY"

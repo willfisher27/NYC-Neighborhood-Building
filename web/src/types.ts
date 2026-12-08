@@ -29,8 +29,13 @@ export interface NtaIndexRow {
   name: string
   borough: string
   non_residential: boolean
+  homes_2020: number | null
   built_net: number
+  built_per_1000: number | null
   pipeline_net: number
+  pipeline_late: number
+  pipeline_early: number
+  pipeline_late_per_1000: number | null
   pct_built_std: number | null
   extra_aff_pct: number | null
   underused_lots: number

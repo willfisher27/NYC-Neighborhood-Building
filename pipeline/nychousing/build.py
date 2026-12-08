@@ -176,13 +176,22 @@ def main(argv: list[str]) -> None:
         con,
         """SELECT n.nta2020 AS code, n.ntaname AS name, n.boroname AS borough,
                   n.ntatype <> '0' AS non_residential,
+                  k.homes_2020,
                   coalesce(b.built, 0) AS built_net,
+                  1000 * coalesce(b.built, 0) / nullif(k.homes_2020, 0) AS built_per_1000,
                   coalesce(p.pipeline, 0) AS pipeline_net,
+                  coalesce(p.late, 0) AS pipeline_late,
+                  coalesce(p.early, 0) AS pipeline_early,
+                  1000 * coalesce(p.late, 0) / nullif(k.homes_2020, 0) AS pipeline_late_per_1000,
                   c.pct_built_std, c.extra_aff_pct,
                   coalesce(u.lots, 0) AS underused_lots, coalesce(u.acres, 0) AS underused_acres
            FROM nta n
            LEFT JOIN (SELECT nta2020, sum(net) AS built FROM nta_built GROUP BY 1) b USING (nta2020)
-           LEFT JOIN (SELECT nta2020, sum(net) AS pipeline FROM nta_pipeline GROUP BY 1) p USING (nta2020)
+           LEFT JOIN census_units k USING (nta2020)
+           LEFT JOIN (SELECT nta2020, sum(net) AS pipeline,
+                             sum(net) FILTER (WHERE status_code >= 3) AS late,
+                             sum(net) FILTER (WHERE status_code <= 2) AS early
+                      FROM nta_pipeline GROUP BY 1) p USING (nta2020)
            LEFT JOIN nta_capacity c USING (nta2020)
            LEFT JOIN (SELECT nta2020, sum(lots) AS lots, sum(acres) AS acres FROM nta_underused GROUP BY 1) u USING (nta2020)
            ORDER BY n.boroname, n.ntaname""",

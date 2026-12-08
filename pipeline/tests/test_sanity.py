@@ -85,3 +85,16 @@ def test_web_points_have_real_coordinates():
     assert len(set(pts)) > 0.8 * len(pts), "points collapsed to the same location"
     for lat, lon in pts:
         assert 40.49 < lat < 40.92 and -74.27 < lon < -73.68, (lat, lon)
+
+
+def test_index_per_1000_rates():
+    path = WEB_DATA / "ntas.json"
+    if not path.exists():
+        pytest.skip("run `make build` first")
+    row = next(r for r in json.loads(path.read_text()) if r["code"] == SLICE_NTA)
+    # Greenpoint, 26Q2: +10,319 net homes since 2010; 20,381 homes in the 2020 Census
+    assert row["homes_2020"] > 0
+    assert row["built_per_1000"] == pytest.approx(1000 * row["built_net"] / row["homes_2020"], rel=1e-4)
+    assert row["pipeline_late"] + row["pipeline_early"] == pytest.approx(row["pipeline_net"])
+    missing = [r["code"] for r in json.loads(path.read_text()) if not r["non_residential"] and not r["homes_2020"]]
+    assert not missing, f"residential NTAs without a 2020 housing count: {missing}"

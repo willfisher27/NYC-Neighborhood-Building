@@ -12,7 +12,7 @@ This is the source of truth for every metric shown in the dashboard. Code must m
 - **Source:** DCP Housing Database (project-level).
 - **Net units completed** in year Y = sum of Class A net unit change for jobs whose completion year = Y, across new buildings, alterations, and demolitions (demolitions are negative).
 - Show by year, 2010 → latest release. Also show cumulative net change.
-- Optionally normalize: net units per 1,000 existing units (2010 census baseline from the Housing Database aggregates).
+- **Comparing neighborhoods:** net units per 1,000 homes counted in the **2020 Census** (`cenunits20` from DCP's Housing Database NTA summary, `kyz5-72x5`). The 2020 NTA summary only carries a 2020 count, so the baseline already includes homes built 2010–2020; say "per 1,000 homes in 2020" in the UI. Pipeline comparisons use permitted + partly finished units (statuses 3–4) per 1,000 homes.
 
 ## 2. Pipeline ("coming soon")
 Stages come straight from the Housing Database `Job_Status` values. The strings below are what the API returns (checked 2026-12-08, 26Q2.1); they differ from the data dictionary's labels (e.g. the dictionary says "2. Plan Examination"), so **code matches on the leading digit**. DOB statuses run A → X as jobs reach approval milestones.

@@ -55,6 +55,18 @@ Resolves O1 and O4. The pipeline precomputes neighborhood JSON, per-block lot lo
 **D15 — Charts: Recharts** (2026-12-08)
 Resolves O9. Native React components; easiest to wire chart interactions to the map. Restyle the defaults and add a data table under each chart for screen readers.
 
+**D16 — Capacity excludes non-housing lots with no land-use code** (2026-12-08)
+`BldgClass` Z7 (easements), Z9 (miscellaneous; includes federal park land, co-op grounds, DOT sites) and Y5 are excluded from capacity totals. R0 and other condo billing lots stay in. Found during Greenpoint hand validation. See methodology.md §3.
+
+**D17 — Recent DOB NOW filings: which job types count** (2026-12-08)
+Keep `New Building`, `ALT-CO - New Building with Existing Elements to Remain`, `Alteration CO`, `Full Demolition`. Drop plain `Alteration` (its unit fields are unreliable) and `No Work`. See methodology.md §2 and dobnow-fields.md.
+
+**D18 — Basemap: OpenFreeMap for now** (2026-12-08)
+Resolves O11. Positron style from `tiles.openfreemap.org` (free, no key). Revisit before launch: if reliability matters, self-host a Protomaps NYC extract on R2.
+
+**D19 — Deploys run on GitHub Actions with prebuilt output** (2026-12-08)
+GitHub Actions pulls raw data, runs the pipeline and tests, builds the site, and deploys the prebuilt `web/dist` to Vercel with the Vercel CLI (`vercel deploy --prebuilt`). Generated data is never committed to git. Vercel's own Git integration doesn't build (it would have no data); refines D11, which mentioned a deploy hook. Secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (plus `SOCRATA_APP_TOKEN`, optional). Raw downloads are cached between runs for up to a week.
+
 ## Open — propose options, then ask
 
 **O1 — Overall architecture** → decided, see D14.
@@ -93,7 +105,9 @@ PLUTO 26v3 already carries City of Yes standard (`ResidFAR`) and affordable (`Af
 **O9 — Charts library** → decided, see D15.
 Options: Observable Plot, Vega-Lite, Recharts, ECharts.
 
-**O11 — Basemap** (new, 2026-12-08)
+**O11 — Basemap** → decided, see D18.
+
+~~**O11 — Basemap**~~ (new, 2026-12-08)
 The map needs a background street map. Phase 1 uses **OpenFreeMap** (`tiles.openfreemap.org`, Positron style): free, no API key, no usage limits stated, OpenStreetMap data. Alternatives: Protomaps basemap PMTiles self-hosted on R2 (no third-party dependency, ~100 MB+ NYC extract to host); MapTiler/Stadia free tiers (need a key, have usage caps). _Lean:_ keep OpenFreeMap for now; move to a self-hosted Protomaps extract on R2 before launch if reliability matters. **Needs your confirmation.**
 
 **O10 — Analytics / privacy**

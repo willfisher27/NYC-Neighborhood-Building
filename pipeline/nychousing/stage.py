@@ -167,10 +167,23 @@ def stage_housingdb(con: duckdb.DuckDBPyConnection, path: str) -> None:
     )
 
 
+def stage_census_units(con: duckdb.DuckDBPyConnection, path: str) -> None:
+    """2020 Census housing units per NTA, from DCP's Housing Database NTA summary.
+    Its NTA columns are mislabeled nta2010/ntaname2010 but hold 2020 codes."""
+    con.execute(
+        f"""
+        CREATE OR REPLACE TABLE census_units AS
+        SELECT trim(nta2010) AS nta2020, TRY_CAST(cenunits20 AS DOUBLE) AS homes_2020
+        FROM read_csv('{path}', all_varchar = true, header = true)
+        """
+    )
+
+
 def stage_all(con: duckdb.DuckDBPyConnection) -> dict:
-    files = {n: latest_raw(n) for n in ("nta", "pluto", "housingdb")}
+    files = {n: latest_raw(n) for n in ("nta", "pluto", "housingdb", "housingdb_nta")}
     stage_nta(con, str(REPO / files["nta"]["file"]))
     stage_pluto(con, str(REPO / files["pluto"]["file"]))
     stage_housingdb(con, str(REPO / files["housingdb"]["file"]))
+    stage_census_units(con, str(REPO / files["housingdb_nta"]["file"]))
     nta_stats = assign_lot_nta(con)
     return {"files": files, "lot_nta_assignment": nta_stats}

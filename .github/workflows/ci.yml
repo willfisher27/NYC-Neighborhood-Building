@@ -1,7 +1,6 @@
 name: CI
+# Pull requests only; pushes to main run the same tests in deploy.yml.
 on:
-  push:
-    branches: [main]
   pull_request:
 
 jobs:
