@@ -160,6 +160,57 @@ def nta_payload(con, code: str, years: list[int]) -> dict:
     }
 
 
+NEAR_CELL_FT = 5280  # nearby files: 1-mile grid cells in NY State Plane feet (EPSG:2263)
+
+
+def write_nearby(con) -> dict:
+    """§5 address lookup: projects + underused lots in 1-mile grid cells (web/public/data/near/X_Y.json).
+
+    The browser loads the cells around an address and keeps points within the radius
+    (Euclidean distance in EPSG:2263 feet, D14). Points carry x/y in feet plus lat/lon for the map.
+    """
+    xy = """round(ST_X(ST_Transform(ST_Point(longitude, latitude), 'EPSG:4326', 'EPSG:2263'))) AS x,
+            round(ST_Y(ST_Transform(ST_Point(longitude, latitude), 'EPSG:4326', 'EPSG:2263'))) AS y"""
+    kinds = {
+        "pipeline": f"""
+            SELECT job_number AS job, job_type AS type, status_code, address, bbl,
+                   classanet AS units, hpdaffrdbl AS affordable_units, datefiled AS filed,
+                   round(latitude, 6) AS lat, round(longitude, 6) AS lon, {xy}
+            FROM hdb
+            WHERE status_code BETWEEN 1 AND 4 AND classanet <> 0 AND latitude IS NOT NULL""",
+        "recent": f"""
+            SELECT job, type, stage, address, bbl, units, filed,
+                   round(latitude, 6) AS lat, round(longitude, 6) AS lon, {xy}
+            FROM recent WHERE latitude IS NOT NULL""",
+        "underused": """
+            SELECT bbl, address, underused_category AS category, zonedist1, lotarea,
+                   round(greatest(allowed_std_area - built_area, 0)) AS unused_area,
+                   pct_built_std AS pct_built,
+                   round(latitude, 6) AS lat, round(longitude, 6) AS lon,
+                   round(x_2263) AS x, round(y_2263) AS y
+            FROM lot_metrics WHERE underused_category IS NOT NULL AND x_2263 IS NOT NULL""",
+    }
+    cells: dict[str, dict[str, list]] = {}
+    counts = {}
+    for kind, sql in kinds.items():
+        pts = rows(con, sql)
+        counts[kind] = len(pts)
+        for pt in pts:
+            if kind == "pipeline":
+                pt["stage"] = metrics.STAGES[pt.pop("status_code")][0]
+            key = f"{int(pt['x'] // NEAR_CELL_FT)}_{int(pt['y'] // NEAR_CELL_FT)}"
+            cells.setdefault(key, {k: [] for k in kinds})[kind].append(pt)
+    out = WEB_DATA / "near"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    for key, c in cells.items():
+        (out / f"{key}.json").write_text(json.dumps(c, separators=(",", ":")))
+    size = sum(f.stat().st_size for f in out.iterdir())
+    print(f"  nearby: {len(cells)} cells, {size / 1e6:.1f} MB, points {counts}")
+    return {"cell_ft": NEAR_CELL_FT, "points": counts}
+
+
 def main(argv: list[str]) -> None:
     PROCESSED.mkdir(parents=True, exist_ok=True)
     con = connect()
@@ -231,6 +282,7 @@ def main(argv: list[str]) -> None:
         payload = nta_payload(con, n["code"], years)
         (WEB_DATA / "nta" / f"{n['code']}.json").write_text(json.dumps(payload, separators=(",", ":")))
 
+    nearby = write_nearby(con)
     _load_env()
     meta = {
         "built_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
@@ -243,7 +295,12 @@ def main(argv: list[str]) -> None:
         "citywide": citywide,
         "underused_categories": metrics.UNDERUSED_CATEGORIES,
         # lot polygons on R2 (D11); null until R2_PUBLIC_URL is set, and the map falls back to dots
-        "tiles": {"url": tiles.tiles_url(), "min_zoom": tiles.MIN_ZOOM} if tiles.tiles_url() else None,
+        "tiles": (
+            {"url": tiles.tiles_url(), "min_zoom": tiles.MIN_ZOOM, "lots_url": tiles.lots_url(),
+             "lot_bucket": tiles.LOT_BUCKET}
+            if tiles.tiles_url() else None
+        ),
+        "nearby": nearby,
     }
     (WEB_DATA / "meta.json").write_text(json.dumps(meta, indent=2))
     print(f"  {len(index)} neighborhoods → {WEB_DATA}")

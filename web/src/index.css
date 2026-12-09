@@ -47,7 +47,7 @@ body { margin: 0; }
 a { color: var(--accent); }
 .page { max-width: 920px; margin: 0 auto; padding: 0 20px; }
 
-.site-header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 20px 0 12px; position: sticky; top: 0; z-index: 10; }
+.site-header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 20px 0 12px; }
 .eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary); }
 h1 { margin: 2px 0 10px; font-size: 30px; line-height: 1.15; }
 h1 .borough { font-size: 16px; font-weight: 400; color: var(--text-secondary); margin-left: 10px; }
@@ -138,3 +138,22 @@ caption { text-align: left; font-size: 13px; color: var(--text-secondary); paddi
 .recent { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--grid); }
 .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--note-bg); color: var(--text-secondary); margin-left: 8px; vertical-align: middle; }
 .map-hint { position: relative; margin: -44px 12px 12px; display: inline-block; background: var(--surface); padding: 4px 10px; border-radius: 6px; font-size: 13px; box-shadow: 0 1px 4px rgba(0,0,0,.15); z-index: 1; }
+
+/* address lookup */
+.address-search { margin-top: 12px; max-width: 560px; }
+.address-search label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.search-row { display: flex; gap: 8px; }
+.search-row input { flex: 1; min-width: 0; font: inherit; padding: 8px 10px; border: 1px solid var(--grid-strong, #b5b5b5); border-radius: 6px; background: var(--surface); color: var(--text); }
+.search-row button { font: inherit; font-weight: 600; padding: 8px 16px; border: 0; border-radius: 6px; background: var(--text); color: var(--surface); cursor: pointer; }
+.search-row button:disabled { opacity: .6; cursor: progress; }
+.search-msg { margin: 6px 0 0; font-size: 14px; color: var(--text-secondary); }
+.search-choices ul { margin: 4px 0 0; padding-left: 18px; }
+.lot-head h2 { font-size: 28px; margin: 8px 0 4px; }
+.lede { font-size: 18px; }
+.lot-tags { padding-left: 18px; }
+.lot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 28px; margin: 12px 0; }
+.lot-grid dl { margin: 0; display: grid; grid-template-columns: minmax(110px, 45%) 1fr; gap: 6px 12px; align-content: start; }
+.lot-grid dt { color: var(--text-secondary); font-size: 14px; }
+.lot-grid dd { margin: 0; font-weight: 600; }
+.disclaimer { background: var(--note-bg); padding: 10px 14px; border-radius: 8px; font-size: 14px; }
+.map-block { margin: 12px 0 20px; }

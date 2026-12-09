@@ -102,6 +102,8 @@ DOB is mid-migration from BIS to DOB NOW, so the full picture needs both systems
 
 ## 5. Geocoding (address lookup)
 - **Geoclient API** (NYC API Portal, needs subscription key): `https://api.nyc.gov/geoclient/v2/...` — address/BBL/BIN/intersection → BBL, BIN, coordinates, districts. Rate limits apply; cache results.
+  - ✅ Checked 2026-12-08: `search.json?input=<free text>` with header `Ocp-Apim-Subscription-Key`. Top-level `status` is `OK` or `REJECTED` (no match, or too vague, e.g. "Broadway"). Each result has `level`, `status` (`EXACT_MATCH` / `POSSIBLE_MATCH`), `request` (e.g. `address [...]`, `bbl [...]`) and `response` with `bbl`, `condominiumBillingBbl` (`0000000000` if not a condo), `buildingIdentificationNumber`, `latitude`, `longitude`, `xCoordinate`/`yCoordinate` (State Plane feet, zero-padded strings), `houseNumber`, `firstStreetNameNormalized`, `firstBoroughName`, `nta2020`.
+  - Quirks seen: a missing borough gives one `POSSIBLE_MATCH` per borough; a typo gives nearby street names; some `POSSIBLE_MATCH`es have no `bbl`, or are bridges/malls (lot 9996/9999); a 10-digit BBL as input works; hyphenated Queens numbers (`109-20 71 Road`) work.
 - **Geoservice API** (DCP): https://geoservice.planning.nyc.gov — REST access to all Geosupport functions (1A, 1B, 1E, AP, BL, BN). Needs registration.
 - **Quirks:** Queens hyphenated house numbers (e.g. `109-20`), condo BBLs, addresses that resolve to a range. Plan for no-match handling and a "did you mean" fallback.
 

@@ -70,6 +70,13 @@ GitHub Actions pulls raw data, runs the pipeline and tests, builds the site, and
 **D20 — Weekly data refresh** (2026-12-08)
 Resolves O5. The deploy workflow runs every Monday (GitHub Actions cron) and re-downloads everything, since the raw-data cache is keyed by ISO week. DOB NOW recent filings are the part that changes; the Housing Database and PLUTO change only with new releases.
 
+**D21 — Address lookup: Geoclient via a Vercel function; lot details on R2** (2026-12-08)
+Resolves O7, following D11 and D14 and the Geoclient key set up for the project.
+- **Geocoder:** NYC Geoclient v2 `search.json`, called from a Vercel function (`web/api/geocode.ts`) so the key stays server-side. Results cached a day at Vercel's CDN. The function doesn't log or store addresses.
+- **Lot details:** precomputed per lot from PLUTO + §3 formulas, in ~1,900 gzip JSON files grouped by tax block (borough + block ÷ 20), on **R2** next to the lot tiles, under the same versioned prefix (`lots-<pluto>-s<schema>/`). They're 426 MB raw (33 MB gzipped), too big for the static site, and they change only with a PLUTO release, like the tiles.
+- **Nearby:** weekly-changing points (Housing Database pipeline, recent DOB NOW filings, underused lots) in 1-mile State Plane grid files on the site (`/data/near/X_Y.json`, ~9 MB total). The browser loads the cells around the address and filters by straight-line distance in feet.
+- Local dev: Vite serves the same function, reading the key from the root `.env`.
+
 ## Open — propose options, then ask
 
 **O1 — Overall architecture** → decided, see D14.
@@ -100,7 +107,9 @@ _Lean:_ weekly GitHub Actions job that pulls, transforms, and redeploys.
 
 **O6 — Hosting** → decided, see D11.
 
-**O7 — Geocoder & how address lookup runs**
+**O7 — Geocoder & how address lookup runs** → decided, see D21.
+
+~~**O7 — Geocoder & how address lookup runs**~~
 Geoclient vs. Geoservice; called from the browser (key exposed) vs. a small serverless proxy (key hidden, can cache).
 _Lean:_ serverless proxy as a Vercel Function (per D11), with caching; nearby-pipeline query done client-side against a precomputed points file, or in the function.
 

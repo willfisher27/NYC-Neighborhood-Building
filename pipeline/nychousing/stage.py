@@ -76,7 +76,8 @@ def stage_pluto(con: duckdb.DuckDBPyConnection, path: str) -> None:
     select += [f"{_txt(c)} AS {c}" for c in text_cols]
     select += [f"{_num(c)} AS {c}" for c in num_cols]
     select += [f"{_code(c)} AS {c}" for c in code_cols]
-    select += [f"coalesce(TRY_CAST(mih_opt{i} AS DOUBLE), 0) = 1 AS mih_opt{i}" for i in range(1, 5)]
+    # Open Data sends these as 'true'/null (the dictionary says 1); accept both
+    select += [f"coalesce(lower(CAST(mih_opt{i} AS VARCHAR)) IN ('true', '1', '1.0'), false) AS mih_opt{i}" for i in range(1, 5)]
     con.execute(
         f"""
         CREATE OR REPLACE TABLE pluto AS

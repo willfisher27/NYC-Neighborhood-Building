@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { Acknowledgements } from './components/Acknowledgements'
+import { AddressSearch } from './components/AddressSearch'
+import { AddressView } from './components/AddressView'
 import { Built } from './components/Built'
 import { Capacity } from './components/Capacity'
 import { Compare } from './components/Compare'
@@ -11,6 +13,7 @@ import type { Meta, Neighborhood, NtaIndexRow } from './types'
 
 const DEFAULT_NTA = 'BK0101' // Greenpoint: the Phase 1 vertical slice
 const COMPARE = 'COMPARE'
+const LOT = /^LOT\/([1-5]\d{9})$/ // #lot/<BBL>: address lookup (methodology.md §5)
 
 const codeFromHash = () => window.location.hash.replace('#', '').toUpperCase() || DEFAULT_NTA
 
@@ -47,7 +50,7 @@ export default function App() {
 
   useEffect(() => {
     window.scrollTo(0, 0)
-    if (code === COMPARE) return
+    if (code === COMPARE || code.startsWith('LOT/')) return
     let live = true
     getJson<Neighborhood>(`/data/nta/${code}.json`)
       .then((d) => live && setNta(d))
@@ -70,7 +73,17 @@ export default function App() {
       </main>
     )
   const isCompare = code === COMPARE
-  if (!meta || (!isCompare && !nta))
+  const lotBbl = LOT.exec(code)?.[1] ?? null
+  const isLot = code.startsWith('LOT/')
+  if (isLot && !lotBbl)
+    return (
+      <main className="page">
+        <p role="alert">
+          That link doesn't point to a tax lot. <a href={`#${DEFAULT_NTA}`}>Go to the neighborhood view</a>.
+        </p>
+      </main>
+    )
+  if (!meta || (!isCompare && !lotBbl && !nta))
     return (
       <main className="page">
         <p aria-live="polite">Loading…</p>
@@ -83,13 +96,13 @@ export default function App() {
         <div className="page">
           <p className="eyebrow">NYC Housing Near You</p>
           <h1>
-            {isCompare || !nta ? 'Compare neighborhoods' : nta.name}
-            {!isCompare && nta && <span className="borough">{nta.borough}</span>}
+            {lotBbl ? 'Near an address' : isCompare || !nta ? 'Compare neighborhoods' : nta.name}
+            {!isCompare && !lotBbl && nta && <span className="borough">{nta.borough}</span>}
           </h1>
           <label className="picker">
             <span>Neighborhood</span>
-            <select value={isCompare ? '' : code} onChange={(e) => (window.location.hash = e.target.value)}>
-              {isCompare && <option value="">Choose a neighborhood…</option>}
+            <select value={isCompare || lotBbl ? '' : code} onChange={(e) => (window.location.hash = e.target.value)}>
+              {(isCompare || lotBbl) && <option value="">Choose a neighborhood…</option>}
               {Object.entries(byBorough).map(([boro, rows]) => (
                 <optgroup key={boro} label={boro}>
                   {rows.map((r) => (
@@ -104,7 +117,8 @@ export default function App() {
           <a className="compare-link" href={isCompare ? `#${DEFAULT_NTA}` : '#compare'}>
             {isCompare ? '← Back to a neighborhood' : 'Compare all neighborhoods →'}
           </a>
-          {!isCompare && (
+          <AddressSearch />
+          {!isCompare && !lotBbl && (
           <nav className="jump" aria-label="Sections">
             <a href="#built" onClick={(e) => jump(e, 'built')}>Built</a>
             <a href="#pipeline" onClick={(e) => jump(e, 'pipeline')}>Coming soon</a>
@@ -116,7 +130,9 @@ export default function App() {
         </div>
       </header>
       <main className="page">
-        {isCompare || !nta ? (
+        {lotBbl ? (
+          <AddressView key={lotBbl} bbl={lotBbl} meta={meta} index={index} />
+        ) : isCompare || !nta ? (
           <Compare index={index} meta={meta} />
         ) : (
           <>

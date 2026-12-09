@@ -120,11 +120,16 @@ Community gardens are already out: PLUTO reclassifies GreenThumb gardens on vaca
 **Caveat in UI:** building classes lag reality. A lot may already be under construction or used differently than DOF records show. Note that DOF reverts a new building to a vacant class if it isn't finished by April 14 of the assessment year, so some "vacant" lots are active construction sites (the pipeline exclusion catches most of these).
 
 ## 5. Address lookup
-1. Geocode address → BBL, BIN, lat/lon (Geoclient or Geoservice). Cache results.
-2. Lot summary from PLUTO: zoning district(s), overlays, special district, transit zone (`TrnstZone`), MIH options, built floor area, allowed floor area (standard and affordable), % built, land use, building class, landmark/historic district.
-3. Nearby pipeline: Housing Database + recent DOB NOW jobs within a radius (default 0.5 mi, user-adjustable). Distance computed in a projected CRS.
-4. Nearby underused lots within the same radius.
-5. Show the zoning disclaimer.
+1. **Geocode** (D21): NYC Geoclient v2 `search.json` through the `/api/geocode` function. Use `condominiumBillingBbl` when it isn't all zeros (condo unit lots → the billing lot PLUTO uses), else `bbl`. Drop results without a house number (bridges, malls) or with lot ≥ 9000. One result, or an `EXACT_MATCH` first result → go straight to the lot; otherwise show up to 6 "did you mean" choices. A 10-digit BBL also works as input. Responses are cached a day at the CDN; addresses are not logged.
+2. **Lot summary from PLUTO** (same fields and formulas as §3, from the R2 lot files): zoning district(s), overlays, special district, limited height, transit zone (`TrnstZone`), MIH options, built floor area, allowed floor area (standard and affordable), % built, land use, homes, floors, year built, and flags (landmark, historic district, E-designation, limited height, split zone, public owner, estimated area). If the lot isn't capacity-eligible, say why instead of a %: housing not allowed, NYCHA, unknown size, or an excluded use.
+3. **Location:** the PLUTO lot point (`Latitude`/`Longitude` → EPSG:2263), else the geocoder's State Plane x/y.
+4. **Nearby** within a radius of ¼, ½ (default) or 1 mile, straight-line distance in EPSG:2263 feet from the lot point:
+   - Housing Database jobs with status 1–4 and net units ≠ 0 (same set as §2's project list).
+   - Recent DOB NOW filings (§2 recent layer).
+   - Underused lots (§4), using each lot's PLUTO point.
+   Points without coordinates are left out. Totals are sums of net units of the listed projects.
+5. **On this lot:** if the lot itself is on the underused list or has a pipeline/recent job (same BBL), say so.
+6. Show the zoning disclaimer ("an estimate, not a zoning determination or legal advice") and a link to ZoLa.
 
 ## Required acknowledgements (must appear in the UI)
 1. **Floor area isn't homes.** Capacity is floor area; actual units depend on unit sizes, building design, and other zoning rules.

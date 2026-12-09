@@ -98,3 +98,54 @@ def test_index_per_1000_rates():
     assert row["pipeline_late"] + row["pipeline_early"] == pytest.approx(row["pipeline_net"])
     missing = [r["code"] for r in json.loads(path.read_text()) if not r["non_residential"] and not r["homes_2020"]]
     assert not missing, f"residential NTAs without a 2020 housing count: {missing}"
+
+
+def test_nearby_cells_hold_their_own_points():
+    """§5: every point in near/X_Y.json lies inside that 1-mile State Plane cell."""
+    folder = WEB_DATA / "near"
+    meta_path = WEB_DATA / "meta.json"
+    if not folder.exists():
+        pytest.skip("run `make build` first")
+    cell = json.loads(meta_path.read_text())["nearby"]["cell_ft"]
+    totals = {"pipeline": 0, "recent": 0, "underused": 0}
+    for f in folder.glob("*.json"):
+        cx, cy = map(int, f.stem.split("_"))
+        for kind, pts in json.loads(f.read_text()).items():
+            totals[kind] += len(pts)
+            for p in pts:
+                assert int(p["x"] // cell) == cx and int(p["y"] // cell) == cy, (f.name, p)
+                assert 40.49 < p["lat"] < 40.92 and -74.27 < p["lon"] < -73.68
+    assert totals == json.loads(meta_path.read_text())["nearby"]["points"]
+
+
+def test_nearby_half_mile_around_1_java_st():
+    """Hand-checked 2026-12-08 against an independent DuckDB ST_Distance query: within 2,640 ft of
+    1 Java St (BBL 3025380001, PLUTO point x=994892, y=205717): 81 Housing Database projects
+    (status 1-4, +3,440 net) and 29 underused lots."""
+    folder = WEB_DATA / "near"
+    if not folder.exists():
+        pytest.skip("run `make build` first")
+    x, y, r, cell = 994892, 205717, 2640, 5280
+    found = {"pipeline": [], "underused": []}
+    for cx in range((x - r) // cell, (x + r) // cell + 1):
+        for cy in range((y - r) // cell, (y + r) // cell + 1):
+            f = folder / f"{cx}_{cy}.json"
+            if f.exists():
+                d = json.loads(f.read_text())
+                for kind in found:
+                    found[kind] += [p for p in d[kind] if ((p["x"] - x) ** 2 + (p["y"] - y) ** 2) ** 0.5 <= r]
+    # counts drift a little as data refreshes; the 26Q2/26v3 values were exact
+    assert len(found["pipeline"]) == pytest.approx(81, abs=15)
+    assert len(found["underused"]) == pytest.approx(29, abs=8)
+
+
+def test_pluto_true_false_flags_parsed(con):
+    """Open Data sends MIH options and SplitZone as 'true'/'false' (pluto-fields.md)."""
+    path = PROCESSED / "lot_metrics.parquet"
+    if not path.exists():
+        pytest.skip("run `make build` first")
+    split, mih = con.execute(
+        f"SELECT count(*) FILTER (WHERE flag_splitzone), "
+        f"count(*) FILTER (WHERE mih_opt1 OR mih_opt2 OR mih_opt3 OR mih_opt4) FROM '{path}'"
+    ).fetchone()
+    assert split > 10_000 and mih > 5_000

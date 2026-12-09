@@ -1,11 +1,7 @@
-import * as maplibregl from 'maplibre-gl'
-import 'maplibre-gl/dist/maplibre-gl.css'
-// MapLibre 6 runs its tile worker from a separate module; let Vite bundle it (with its shared chunk).
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
-import { Protocol } from 'pmtiles'
 import { Component, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { fmtDate, fmtPct, fmtSigned, fmtSqft } from '../format'
+import { BASEMAP, maplibregl } from '../maplibre'
 import {
   NO_HOUSING_COLOR,
   ROOM_BINS,
@@ -16,13 +12,6 @@ import {
 } from '../theme'
 import type { Meta, Neighborhood } from '../types'
 import { Legend } from './Common'
-
-maplibregl.setWorkerUrl(workerUrl)
-// Lot polygons are one PMTiles file on R2, read with HTTP range requests (D11, D14).
-maplibregl.addProtocol('pmtiles', new Protocol().tile)
-
-// Free, keyless vector basemap (OpenFreeMap). See docs/decisions.md.
-const BASEMAP = 'https://tiles.openfreemap.org/styles/positron'
 
 type Layer = 'pipeline' | 'capacity' | 'underused'
 const LOTS = { source: 'lots', sourceLayer: 'lots' } as const
@@ -124,6 +113,7 @@ export function NeighborhoodMap({ n, tiles }: { n: Neighborhood; tiles: Meta['ti
     } catch (err) {
       // e.g. no WebGL2. Everything on the map is also in the tables below.
       console.warn('Map unavailable:', err)
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- WebGL failure is only known here
       setFailed(true)
       return
     }

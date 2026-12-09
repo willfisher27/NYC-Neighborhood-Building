@@ -191,7 +191,7 @@ def lot_metrics(con: duckdb.DuckDBPyConnection) -> None:
             landmark IS NOT NULL AS flag_landmark,
             histdist IS NOT NULL AS flag_histdist,
             ltdheight IS NOT NULL AS flag_ltdheight,
-            coalesce(splitzone, '') = 'Y' AS flag_splitzone,
+            coalesce(lower(splitzone), '') IN ('y', 'true') AS flag_splitzone,  -- Open Data: 'true'/'false'
             coalesce(areasource, '') = '5' AS flag_area_estimated,
             edesignum IS NOT NULL AS flag_edesig,
             coalesce(ownertype, '') = 'C' AS flag_city_owned

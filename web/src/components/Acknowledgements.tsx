@@ -30,7 +30,7 @@ export function Acknowledgements({ meta }: { meta: Meta }) {
         </li>
         <li>
           <strong>Address matching can fail.</strong> Some addresses, especially hyphenated Queens addresses and condos,
-          may not match. (Address lookup is coming.)
+          may not match. If yours doesn't, try adding the ZIP code, or pick from the "did you mean" list.
         </li>
         <li>
           <strong>Neighborhood boundaries are approximate.</strong> We use City Planning's 2020 Neighborhood Tabulation

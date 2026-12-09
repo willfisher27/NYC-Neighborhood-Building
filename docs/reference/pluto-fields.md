@@ -34,12 +34,12 @@ Summarized from DCP's PLUTO Data Dictionary (26v3). Keep the original PDF next t
 | `Overlay1–2` | Commercial overlays (C1/C2) |
 | `SPDist1–3` | Special purpose districts covering ≥10% of the lot (codes in dictionary Appendix A) |
 | `LtdHeight` | Limited height districts (LH-1, LH-1A) |
-| `SplitZone` | `Y` if the lot has a second zoning district, overlay, or special district |
+| `SplitZone` | `Y` if the lot has a second zoning district, overlay, or special district. ✅ Open Data (2026-12-08) sends `true`/`false` instead (19,953 lots `true`). |
 | `ResidFAR` | **Max residential FAR for standard residences**, based on `ZoneDist1` only. Excludes plaza/arcade bonuses. For R6, R7-1, R7-2, R8, R9 it's the max under ideal conditions (sky exposure plane buildings), so an upper bound. ZR §23-20 |
 | `AffResFAR` | **Max residential FAR for affordable housing** (the City of Yes UAP figure), based on `ZoneDist1`; **if `ZoneDist1` doesn't allow residential, falls back to `ZoneDist2`→`3`→`4`** (README). ZR §23-20. Added in 26v1. Not updated in monthly minor releases |
 | `CommFAR`, `FacilFAR`, `ManuFAR` | Max commercial / community facility / manufacturing FAR |
 | `TrnstZone` | Transit zone: Manhattan Core, LIC Parking Area, Inner Transit Zone, Outer Transit Zone, Beyond the Greater Transit Zone |
-| `MIHOption1–4` | `1` if that Mandatory Inclusionary Housing option applies |
+| `MIHOption1–4` | `1` if that Mandatory Inclusionary Housing option applies. ✅ Open Data (`64uk-42ks`, 2026-12-08) sends `true` or empty instead. |
 | `EDesigNum` | (E) designation: environmental requirements (hazmat, noise, air) |
 
 ## Land use & building class

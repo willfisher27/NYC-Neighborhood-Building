@@ -59,6 +59,6 @@ Stack: Python + DuckDB pipeline (`pipeline/`), React + Vite + TypeScript site (`
 - Install: `make install`
 - Pull raw data: `make pull` (or `make pull DATASETS="pluto nta"`)
 - Build processed data: `make build` (writes `data/processed/` and `web/public/data/`)
-- Build tiles: `make tiles` (MapPLUTO → tippecanoe → `lots-<pluto version>.pmtiles` on R2; only needed for a new PLUTO release)
+- Build tiles: `make tiles` (MapPLUTO → tippecanoe → `lots-<pluto>-s<schema>.pmtiles` + per-block lot detail files on R2; only needed for a new PLUTO release or a lot-field change)
 - Run dev server: `make dev`
 - Test: `make test`
