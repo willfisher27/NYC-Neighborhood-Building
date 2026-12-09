@@ -52,8 +52,9 @@ PLUTO (26v3) publishes two allowed-FAR figures per lot: `ResidFAR` (standard res
 For each eligible lot:
 
 ```
-allowed_std_area = ResidFAR  × LotArea
-allowed_aff_area = AffResFAR × LotArea      (if AffResFAR is null/0, fall back to ResidFAR; if AffResFAR < ResidFAR, use ResidFAR)
+std_FAR          = ResidFAR, raised for the wide-street rule below where it applies
+allowed_std_area = std_FAR   × LotArea
+allowed_aff_area = AffResFAR × LotArea      (if AffResFAR is null/0, fall back to std_FAR; if AffResFAR < std_FAR, use std_FAR)
 built_area       = BldgArea                 (gross floor area of all buildings on the lot)
 pct_built_std    = built_area / allowed_std_area
 pct_built_aff    = built_area / allowed_aff_area
@@ -64,7 +65,24 @@ Neighborhood value (floor-area-weighted, not an average of lot percentages):
 pct_built_NTA = Σ built_area / Σ allowed_area   (over eligible lots in the NTA)
 ```
 
-**Headline figure:** % of the standard maximum (`ResidFAR`). Secondary: "with affordable housing, zoning allows up to Y% more," from `AffResFAR`.
+**Wide-street rule (D22).** In R6, R7-1, R7-2 and R8, PLUTO's `ResidFAR` is the height-factor maximum (sky exposure plane buildings, ZR 23-732). The same districts also allow Quality Housing buildings, whose maximum in ZR 23-22 (as amended 12/5/2024) depends on the street: a higher figure "for zoning lots, or portions thereof, located within 100 feet of a wide street," where a wide street is 75 ft or more (ZR 12-10). We use whichever option allows more:
+
+| PLUTO `ResidFAR` (district) | Quality Housing, narrow street | Quality Housing, within 100 ft of a wide street |
+|---|---|---|
+| 2.43 (R6) | 2.20 | 3.00 |
+| 3.44 (R7-1, R7-2) | 3.44 | 4.00 |
+| 6.02 (R8) | 6.02 | 7.20 |
+
+```
+wide_frac = share of the lot's area within 100 ft of a wide street's street line
+std_FAR   = max(ResidFAR, wide_frac × wide + (1 − wide_frac) × narrow)
+```
+- Applies to lots whose `ResidFAR` is 2.43, 3.44 or 6.02 and whose residential district (the part after `/` for mixed districts like `M1-2/R6`) has no contextual letter suffix (A, B, D, F, X). This covers commercial districts that use these rules, such as C4-3 (R6) or C6-2 (R8). Contextual districts (R6A, R8A, C6-2A …) have one maximum regardless of street, which `ResidFAR` already gives. R9 and R10 have no street distinction.
+- Street widths come from the Digital City Map (`g6zj-tzgn`, mapped width `streetwidt`). The street line is the centerline buffered by half the mapped width; the reach is that plus 100 ft, measured against MapPLUTO lot polygons in EPSG:2263. Widths are text: we take the smallest number in it ("60-75" → 60) and treat anything with "<" or no number (n/a, Unknown) as narrow, so the limit is only raised when the map shows a wide street. Bridges, viaducts, tunnels, walkways and stairs don't count.
+- Checked 2026-12-08 against DOB-approved zoning floor area (job filings `ic3t-wcy2`) for 2,008 single new buildings completed since 2015 on R6, R7-1, R7-2 and R8 lots: on R6 lots mostly near a wide street the median approved FAR was 2.99 (vs. 2.20 on narrow streets), and the share above our limit fell from 81% to 42%. About half of that remainder fits within `AffResFAR` (affordable bonuses); the rest is likely commercial or community-facility floor area, which DOB's figure includes, older bonuses, or filing errors.
+- Not modeled: the R8 affordable/senior bonus near wide streets outside Mandatory Inclusionary Housing areas (8.64), the special wide-street rules for C5-3, C6-4 and C6-6, and street widths that differ from the mapped width.
+
+**Headline figure:** % of the standard maximum (`std_FAR`). Secondary: "with affordable housing, zoning allows up to Y% more," from `AffResFAR`.
 
 **Eligible lots:**
 - `ResidFAR > 0` and `ZoneDist1 ≠ 'PARK'`
@@ -79,14 +97,14 @@ pct_built_NTA = Σ built_area / Σ allowed_area   (over eligible lots in the NTA
 
 **Known limits (state on the methodology page):**
 - Allowed FAR is based on `ZoneDist1` only (the district covering most of the lot). Split-zone lots are approximate.
-- For R6, R7-1, R7-2, R8 and R9, `ResidFAR` is the maximum under ideal conditions (sky exposure plane buildings), so it's an upper bound on many lots. PLUTO doesn't adjust for wide vs. narrow streets.
+- The wide-street rule uses mapped street widths; a lot's actual frontage, corner and through-lot rules can differ (see above).
 - For R2X, R3, R4 and C3, `ResidFAR` leaves out the attic allowance (up to 20% more), so it slightly understates what's allowed in those low-density districts.
 - Zoning reflects PLUTO's zoning source date (shown on the site). Recent rezonings may not be in yet, and `AffResFAR` only updates with major (quarterly) PLUTO releases.
 - FAR figures exclude plaza/arcade bonuses and special-district rules.
 - `BldgArea` is DOF's gross area, not zoning floor area as defined in ZR §12-10. Condos report net area. Commercial floor area counts toward "built."
 - `LotArea` includes beds of mapped-but-unbuilt "paper streets."
 
-**v2 (optional):** a wide/narrow-street adjustment if a street-width source is found. Not needed for launch, since PLUTO now carries the City of Yes standard and affordable maximums.
+- Over 100% on a single lot is not unusual: buildings from before current rules, affordable-housing bonuses (up to `AffResFAR`), and DOF gross area counting space that zoning floor area doesn't (checked against DOB filings: median +2%, a quarter of new buildings +15% or more) all push it up. The lot page says so.
 
 **Lot map ("Room to grow"):** each lot polygon in the selected neighborhood (MapPLUTO, from zoom 13) is shaded by its own `pct_built_std`, binned: under 25%, 25–50%, 50–75%, 75–100%, at or over 100%. Darker means more of the allowed floor area is still unbuilt. Lots that aren't capacity-eligible (no housing allowed, parks, NYCHA, excluded uses, unknown area) are gray. Below zoom 13 the lots aren't drawn, since tiles at that zoom would have to drop lots.
 

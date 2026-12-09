@@ -90,6 +90,30 @@ LOTS = [
         numbldgs=1.0, numfloors=2.0, ownertype="C", landmark="INDIVIDUAL LANDMARK"),
 ]
 
+# --- NTA X3: wide-street adjustment (§3, D22) ---
+# Share of each lot within 100 ft of a 75 ft+ street, as streets.stage_wide_streets() would measure it.
+LOTS += [
+    # R6, all within reach of a wide street: QH 3.00 > HF 2.43 -> std 3.0*10000 = 30000; aff 3.9 -> 39000
+    lot("3000030001", "X3", residfar=2.43, affresfar=3.9, lotarea=10000.0, bldgarea=24300.0, numbldgs=1.0),
+    # R6, narrow street: QH 2.20 < HF 2.43 -> keep 2.43*10000 = 24300 (100% built)
+    lot("3000030002", "X3", residfar=2.43, affresfar=3.9, lotarea=10000.0, bldgarea=24300.0, numbldgs=1.0),
+    # R6, half the lot near a wide street: 0.5*3.0 + 0.5*2.2 = 2.6 > 2.43 -> 26000
+    lot("3000030003", "X3", residfar=2.43, affresfar=3.9, lotarea=10000.0, bldgarea=13000.0, numbldgs=1.0),
+    # mixed-use district M1-2/R6 uses R6 rules: wide -> 3.0*1000 = 3000
+    lot("3000030004", "X3", zonedist1="M1-2/R6", residfar=2.43, affresfar=3.9, lotarea=1000.0,
+        bldgarea=1500.0, numbldgs=1.0),
+    # R8A is contextual (one FAR whatever the street): stays 6.02*1000 = 6020 even on a wide street
+    lot("3000030005", "X3", zonedist1="R8A", residfar=6.02, affresfar=7.2, lotarea=1000.0,
+        bldgarea=6020.0, numbldgs=1.0),
+    # R8 on a wide street: 7.20*1000 = 7200; AffResFAR 7.2 is not above it -> aff = 7200
+    lot("3000030006", "X3", zonedist1="R8", residfar=6.02, affresfar=7.2, lotarea=1000.0,
+        bldgarea=3600.0, numbldgs=1.0),
+]
+LOT_WIDE = [
+    ("3000030001", 1.0), ("3000030002", 0.0), ("3000030003", 0.5), ("3000030004", 1.0),
+    ("3000030005", 1.0), ("3000030006", 1.0),
+]
+
 HDB_COLS = ("job_number", "job_type", "status_code", "compltyear", "permityear", "classanet", "bbl", "nta2020")
 HDB = [
     ("100000001", "New Building", 5, 2020, 2018, 100.0, "3000010001", "X1"),
@@ -149,6 +173,8 @@ def con():
            histdist VARCHAR, ltdheight VARCHAR, splitzone VARCHAR, edesignum VARCHAR)"""
     )
     c.executemany(f"INSERT INTO lots VALUES ({', '.join('?' * len(LOT_COLS))})", LOTS)
+    c.execute("CREATE TABLE lot_wide (bbl VARCHAR, wide_frac DOUBLE)")
+    c.executemany("INSERT INTO lot_wide VALUES (?, ?)", LOT_WIDE)
     c.execute(
         """CREATE TABLE hdb (job_number VARCHAR, job_type VARCHAR, status_code INTEGER,
            compltyear INTEGER, permityear INTEGER, classanet DOUBLE, bbl VARCHAR, nta2020 VARCHAR)"""
@@ -318,3 +344,24 @@ def test_recent_filings(con):
 
 def test_recent_new_building_excludes_underused_lot(con):
     assert con.execute("SELECT has_active_nb FROM lot_metrics WHERE bbl = '3000020013'").fetchone()[0] is True
+
+
+def test_wide_street_adjustment(con):
+    rows = dict(
+        (r[0], r[1:]) for r in con.execute(
+            """SELECT bbl, allowed_std_area, allowed_aff_area, pct_built_std FROM lot_metrics
+               WHERE nta2020 = 'X3' ORDER BY bbl"""
+        ).fetchall()
+    )
+    assert rows["3000030001"][0] == pytest.approx(30000)
+    assert rows["3000030001"][1] == pytest.approx(39000)
+    assert rows["3000030001"][2] == pytest.approx(24300 / 30000)  # 81%, not 100%
+    assert rows["3000030002"][0] == pytest.approx(24300)
+    assert rows["3000030002"][2] == pytest.approx(1.0)
+    assert rows["3000030003"][0] == pytest.approx(26000)
+    assert rows["3000030004"][0] == pytest.approx(3000)
+    assert rows["3000030005"][0] == pytest.approx(6020)
+    assert rows["3000030006"][0] == pytest.approx(7200)
+    assert rows["3000030006"][1] == pytest.approx(7200)
+    r = q1(con, "SELECT allowed_std_area FROM nta_capacity WHERE nta2020 = 'X3'")
+    assert r[0] == pytest.approx(30000 + 24300 + 26000 + 3000 + 6020 + 7200)

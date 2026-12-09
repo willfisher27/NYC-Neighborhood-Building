@@ -186,6 +186,9 @@ export interface LotDetail {
   builtfar: number | null
   residfar: number | null
   affresfar: number | null
+  std_far: number | null
+  wide_rule: number
+  wide_frac: number | null
   built_area: number | null
   allowed_std_area: number | null
   allowed_aff_area: number | null

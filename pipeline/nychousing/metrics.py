@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import duckdb
 
+from .streets import QH_FAR, wide_street_eligible
+
 # methodology.md §4 building-class lists
 VACANT = ("V0", "V1", "V2", "V3", "V9")
 SURFACE_PARKING = ("G6", "G7", "Z2", "RP")
@@ -133,6 +135,15 @@ def recent_filings(con: duckdb.DuckDBPyConnection, cutoff: str) -> list[str]:
     return [r[0] for r in con.execute("SELECT DISTINCT status FROM recent WHERE unmapped").fetchall()]
 
 
+def _qh_far() -> str:
+    """SQL: Quality Housing FAR blended by the share of the lot within 100 ft of a wide street."""
+    cases = " ".join(
+        f"WHEN round(residfar, 2) = {k} THEN wide_frac * {wide} + (1 - wide_frac) * {narrow}"
+        for k, (narrow, wide) in QH_FAR.items()
+    )
+    return f"CASE {cases} ELSE residfar END"
+
+
 def lot_metrics(con: duckdb.DuckDBPyConnection) -> None:
     """Per-lot capacity (§3) and underused-lot category (§4) -> table lot_metrics."""
     con.execute(
@@ -140,29 +151,39 @@ def lot_metrics(con: duckdb.DuckDBPyConnection) -> None:
         CREATE OR REPLACE TABLE lot_metrics AS
         WITH base AS (
             SELECT
-                *,
+                lots.*,
                 regexp_matches(coalesce(ownername, ''), '^NYC\\s+HOUSING AUTHORITY') AS is_nycha,
                 -- BldgArea unknown: 0 with buildings present, or AreaSource 0
                 ((coalesce(bldgarea, 0) = 0 AND coalesce(numbldgs, 0) > 0)
                     OR coalesce(areasource, '') = '0') AS area_unknown,
                 (coalesce(residfar, 0) > 0 AND coalesce(zonedist1, '') <> 'PARK') AS housing_allowed,
+                -- §3 wide-street adjustment (D22): Quality Housing maximum by street, if higher
+                coalesce({wide_street_eligible()}, false) AS wide_rule,
+                coalesce(w.wide_frac, 0) AS wide_frac,
                 (coalesce(landuse, '') IN ('07', '09')
                     OR coalesce(bldgclass, '') = 'Z8'
                     -- no land-use code and not housing: easements, misc (incl. park land), DRE
                     OR coalesce(bldgclass, '') IN ('Z7', 'Z9', 'Y5')
                     OR coalesce(plutomapid, '') <> '1') AS capacity_excluded_use
             FROM lots
+            LEFT JOIN lot_wide w USING (bbl)
+        ),
+        far AS (
+            SELECT
+                *,
+                CASE WHEN wide_rule THEN greatest(residfar, {_qh_far()}) ELSE residfar END AS std_far
+            FROM base
         ),
         area AS (
             SELECT
                 *,
-                residfar * lotarea AS allowed_std_area,
-                (CASE WHEN affresfar IS NULL OR affresfar = 0 OR affresfar < residfar
-                      THEN residfar ELSE affresfar END) * lotarea AS allowed_aff_area,
+                std_far * lotarea AS allowed_std_area,
+                (CASE WHEN affresfar IS NULL OR affresfar = 0 OR affresfar < std_far
+                      THEN std_far ELSE affresfar END) * lotarea AS allowed_aff_area,
                 coalesce(bldgarea, 0) AS built_area,
-                CASE WHEN residfar * lotarea > 0
-                     THEN coalesce(bldgarea, 0) / (residfar * lotarea) END AS pct_built_std
-            FROM base
+                CASE WHEN std_far * lotarea > 0
+                     THEN coalesce(bldgarea, 0) / (std_far * lotarea) END AS pct_built_std
+            FROM far
         )
         SELECT
             *,

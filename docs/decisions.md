@@ -77,6 +77,12 @@ Resolves O7, following D11 and D14 and the Geoclient key set up for the project.
 - **Nearby:** weekly-changing points (Housing Database pipeline, recent DOB NOW filings, underused lots) in 1-mile State Plane grid files on the site (`/data/near/X_Y.json`, ~9 MB total). The browser loads the cells around the address and filters by straight-line distance in feet.
 - Local dev: Vite serves the same function, reading the key from the root `.env`.
 
+**D22 — Wide-street adjustment to allowed floor area** (2026-12-08)
+Resolves O8. Prompted by 324 Stanhope St reading 105% built: PLUTO's `ResidFAR` for R6, R7-1, R7-2 and R8 is the height-factor maximum, but Quality Housing buildings within 100 ft of a wide street (75 ft+) may build more (R6 3.00 vs 2.43). DOB filings confirmed new buildings near wide streets routinely use it.
+- **Chosen:** street-width adjustment from the Digital City Map (`g6zj-tzgn`), blended by the share of the lot within 100 ft of a wide street. Rules in methodology §3.
+- **Rejected:** assuming every lot is on a wide street (overstates room to grow on mid-block lots, where R6 Quality Housing is 2.20), and keeping `ResidFAR` with only a wording fix (left about a quarter of allowed floor area understated).
+- Cost: the build now needs the MapPLUTO polygons (~150 MB, already in the weekly cache for tiles) and the street centerlines (~33 MB); the spatial step takes ~10 s.
+
 ## Open — propose options, then ask
 
 **O1 — Overall architecture** → decided, see D14.
@@ -113,8 +119,7 @@ _Lean:_ weekly GitHub Actions job that pulls, transforms, and redeploys.
 Geoclient vs. Geoservice; called from the browser (key exposed) vs. a small serverless proxy (key hidden, can cache).
 _Lean:_ serverless proxy as a Vercel Function (per D11), with caching; nearby-pipeline query done client-side against a precomputed points file, or in the function.
 
-**O8 — Wide/narrow street adjustment (optional v2)**
-PLUTO 26v3 already carries City of Yes standard (`ResidFAR`) and affordable (`AffResFAR`) maximums, so launch uses those (see D8). Open question is only whether to add a street-width adjustment later, and where to source street width.
+**O8 — Wide/narrow street adjustment** → decided, see D22.
 
 **O9 — Charts library** → decided, see D15.
 Options: Observable Plot, Vega-Lite, Recharts, ECharts.

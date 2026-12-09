@@ -85,17 +85,23 @@ DATASETS: dict[str, dict] = {
         "where": None,
     },
     "mappluto": {
-        # Lot polygons for map tiles. Not on Open Data with geometry (64uk-42ks has none).
+        # Lot polygons for map tiles and wide-street FAR. Not on Open Data with geometry (64uk-42ks has none).
         "id": "mappluto-26v3",
         "title": "MapPLUTO 26v3 (shapefile, DCP Bytes of the Big Apple)",
         "format": "url",
         "url": "https://s-media.nyc.gov/agencies/dcp/assets/files/zip/data-tools/bytes/mappluto/nyc_mappluto_26v3_shp.zip",
         "ext": "zip",
-        "on_demand": True,  # only pulled for tile builds (~150 MB)
+        # ~150 MB. Lot polygons are also needed by the build for the wide-street rule (D22).
     },
     "nta": {
         "id": "9nt8-h7nd",
         "title": "2020 Neighborhood Tabulation Areas",
+        "format": "geojson",
+    },
+    "streets": {
+        # Mapped street widths (City Map) for the wide-street FAR rule, ZR 23-22 (D22)
+        "id": "g6zj-tzgn",
+        "title": "Digital City Map street centerlines (DCM_StreetCenterLine)",
         "format": "geojson",
     },
 }

@@ -219,6 +219,7 @@ def main(argv: list[str]) -> None:
     for name, entry in stage_info["files"].items():
         print(f"  {name}: {entry['file']} ({entry['rows']:,} rows, pulled {entry['pulled_at']})")
     print(f"  lot → NTA: {stage_info['lot_nta_assignment']}")
+    print(f"  wide-street rule: {stage_info['wide_streets']}")
 
     print("Computing metrics…")
     unmapped = metrics.run_all(con, RELEASES["housingdb"]["covers_through"])

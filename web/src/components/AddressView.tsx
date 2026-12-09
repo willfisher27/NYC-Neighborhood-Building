@@ -140,6 +140,25 @@ export function AddressView({ bbl, meta, index }: { bbl: string; meta: Meta; ind
   )
 }
 
+const fmtFar = (f: number | null) => (f == null ? '—' : String(Math.round(f * 100) / 100))
+
+// §3 / D22: R6, R7-1, R7-2 and R8 allow more floor area within 100 ft of a street 75 ft or wider.
+function wideNote(frac: number): string {
+  if (frac >= 0.999) return 'Near a wide street (75 ft or more), so the higher limit applies.'
+  if (frac > 0) return `About ${Math.round(frac * 100)}% of the lot is near a wide street (75 ft or more); the limit is blended.`
+  return 'Not near a wide street (75 ft or more), so the lower limit applies.'
+}
+
+function overNote(lot: LotDetail): string {
+  const affOk = lot.allowed_aff_area != null && lot.built_area != null && lot.built_area <= lot.allowed_aff_area * 1.02
+  const parts = [
+    ' Over 100% can happen when a building went up under older rules',
+    affOk && lot.allowed_aff_area! > (lot.allowed_std_area ?? 0) ? ', used an affordable-housing bonus (it is within the affordable limit)' : '',
+    ', or because the city’s building area counts some space zoning doesn’t (like mechanical floors).',
+  ]
+  return parts.join('')
+}
+
 function LotSummary({ lot, nearby, meta }: { lot: LotDetail; nearby: NearbyCell | null; meta: Meta }) {
   const districts = [lot.zonedist1, lot.zonedist2, lot.zonedist3, lot.zonedist4].filter(Boolean).join(', ')
   const overlays = [lot.overlay1, lot.overlay2].filter(Boolean).join(', ')
@@ -166,7 +185,7 @@ function LotSummary({ lot, nearby, meta }: { lot: LotDetail; nearby: NearbyCell 
     headline = (
       <>
         This lot has built <strong>{fmtPct(pct)}</strong> of the floor area its zoning allows.
-        {pct > 1 && ' Over 100% usually means the building went up before today’s rules.'}
+        {pct > 1 && overNote(lot)}
       </>
     )
   } else if (!lot.housing_allowed) {
@@ -236,13 +255,19 @@ function LotSummary({ lot, nearby, meta }: { lot: LotDetail; nearby: NearbyCell 
           <dt>Allowed for housing</dt>
           <dd>
             {lot.housing_allowed ? fmtSqft(lot.allowed_std_area) : 'None'}
-            {lot.residfar ? ` (${lot.residfar}× the lot)` : ''}
+            {lot.std_far ? ` (${fmtFar(lot.std_far)}× the lot)` : ''}
           </dd>
+          {!!lot.wide_rule && (
+            <>
+              <dt>Street width</dt>
+              <dd>{wideNote(lot.wide_frac ?? 0)}</dd>
+            </>
+          )}
           {lot.allowed_aff_area != null && lot.allowed_std_area != null && lot.allowed_aff_area > lot.allowed_std_area && (
             <>
               <dt>With affordable homes</dt>
               <dd>
-                {fmtSqft(lot.allowed_aff_area)} ({lot.affresfar}× the lot)
+                {fmtSqft(lot.allowed_aff_area)} ({fmtFar(lot.affresfar)}× the lot)
               </dd>
             </>
           )}
