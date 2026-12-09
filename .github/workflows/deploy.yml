@@ -58,6 +58,9 @@ jobs:
           path: data/raw
           # config.py hash: changing a dataset's columns or filters forces a fresh pull
           key: raw-${{ steps.week.outputs.key }}-${{ hashFiles('pipeline/nychousing/config.py') }}
+          # a miss still restores the latest older cache, so a dataset that fails to download
+          # can fall back to its previous file (download.py keeps it with a warning)
+          restore-keys: raw-
 
       - name: Pull raw data
         if: steps.rawcache.outputs.cache-hit != 'true'
@@ -68,6 +71,10 @@ jobs:
         if: steps.rawcache.outputs.cache-hit == 'true'
         working-directory: pipeline
         run: python -m nychousing.download --missing
+
+      - name: Drop superseded raw files from the cache
+        working-directory: pipeline
+        run: python -m nychousing.download --prune
 
       - name: Build processed data
         working-directory: pipeline

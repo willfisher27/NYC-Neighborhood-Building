@@ -4,6 +4,7 @@ Usage:
     python -m nychousing.download            # all datasets
     python -m nychousing.download pluto nta  # specific ones
     python -m nychousing.download --missing  # only datasets not in the manifest yet
+    python -m nychousing.download --prune    # CI: delete all but the newest raw file per dataset
 
 Raw files are immutable: each pull writes a new dated file and appends an entry
 (dataset, file, pull time, row count) to data/raw/manifest.json.
@@ -46,7 +47,7 @@ def _load_env() -> None:
             os.environ.setdefault(k.strip(), v.strip())
 
 
-def _get(url: str, retries: int = 4) -> bytes:
+def _get(url: str, retries: int = 4, max_wait: int = 15) -> bytes:
     headers = {"User-Agent": "nyc-housing-near-you-pipeline"}
     token = os.environ.get("SOCRATA_APP_TOKEN")
     if token:
@@ -59,7 +60,7 @@ def _get(url: str, retries: int = 4) -> bytes:
         except Exception as e:  # network hiccups / 5xx from Socrata
             if attempt == retries - 1:
                 raise
-            wait = 5 * (attempt + 1)
+            wait = min(5 * 2**attempt, max_wait)
             print(f"  retry in {wait}s after error: {e}", file=sys.stderr)
             time.sleep(wait)
     raise RuntimeError("unreachable")
@@ -153,13 +154,14 @@ def fetch_acris_zoning(ds: dict, out_path) -> int:
         where = "document_id in (" + ",".join(f"'{x}'" for x in batch) + ")"
         legal_params = {"$select": "document_id,borough,block,lot,air_rights,partial_lot",
                         "$where": where, "$limit": 50_000}
+        # Socrata throttles bursts from CI runners (503s, timeouts): be patient per batch
         return json.loads(_get(f"{SOCRATA_BASE}/resource/{ds['legals_id']}.json?"
-                               + urllib.parse.urlencode(legal_params)))
+                               + urllib.parse.urlencode(legal_params), retries=8, max_wait=60))
 
     batches = [ids[i:i + 300] for i in range(0, len(ids), 300)]
     rows = 0
-    # ~9 s per batch from Socrata; 8 at a time brings ~160 batches from ~24 min to ~5 min
-    with open(out_path, "w", newline="") as f, ThreadPoolExecutor(8) as pool:
+    # ~9 s per batch from Socrata; 4 at a time brings ~160 batches from ~24 min to ~7 min
+    with open(out_path, "w", newline="") as f, ThreadPoolExecutor(4) as pool:
         w = csv.writer(f)
         w.writerow(cols)
         for result in pool.map(legals, batches):
@@ -214,8 +216,24 @@ def download(name: str) -> dict:
     return entry
 
 
+def prune() -> None:
+    """CI only: delete raw files that aren't the newest for their dataset, so the restored cache
+    doesn't grow week over week. The manifest keeps its history."""
+    entries = json.loads(MANIFEST.read_text()) if MANIFEST.exists() else []
+    keep = {REPO / e["file"] for e in {e["dataset"]: e for e in entries}.values()}
+    freed = 0
+    for f in RAW.glob("*/*"):
+        if f.is_file() and f not in keep:
+            freed += f.stat().st_size
+            f.unlink()
+    print(f"pruned old raw files: {freed / 1e6:.0f} MB")
+
+
 def main(argv: list[str]) -> None:
     _load_env()
+    if argv == ["--prune"]:
+        prune()
+        return
     if "--missing" in argv:
         # only datasets with no raw file yet (e.g. a new dataset on top of a cached data/raw)
         have = {e["dataset"] for e in json.loads(MANIFEST.read_text())} if MANIFEST.exists() else set()
@@ -228,8 +246,18 @@ def main(argv: list[str]) -> None:
     unknown = [n for n in names if n not in DATASETS]
     if unknown:
         sys.exit(f"Unknown dataset(s): {unknown}. Choose from {list(DATASETS)}")
+    have = {e["dataset"] for e in json.loads(MANIFEST.read_text())} if MANIFEST.exists() else set()
     for n in names:
-        download(n)
+        try:
+            download(n)
+        except Exception as e:
+            # Keep the previous raw file (from the cache) rather than fail the whole refresh; the
+            # site shows each source's pull date, so a stale source stays visible.
+            if n not in have:
+                raise
+            for part in (RAW / n).glob("*.part"):
+                part.unlink()
+            print(f"::warning::{n}: download failed ({e}); keeping the previous raw file")
 
 
 if __name__ == "__main__":
