@@ -55,7 +55,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: data/raw
-          key: raw-${{ steps.week.outputs.key }}
+          # config.py hash: changing a dataset's columns or filters forces a fresh pull
+          key: raw-${{ steps.week.outputs.key }}-${{ hashFiles('pipeline/nychousing/config.py') }}
 
       - name: Pull raw data
         if: steps.rawcache.outputs.cache-hit != 'true'
