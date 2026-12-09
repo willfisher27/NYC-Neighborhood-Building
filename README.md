@@ -29,7 +29,7 @@ data/       raw/ and processed/ (gitignored, reproducible)
 
 ## Status
 
-Every neighborhood page is generated, and Greenpoint (BK0101) has been checked by hand. Done: the citywide comparison, recent DOB NOW filings (refreshed weekly), lot-level map tiles on Cloudflare R2, and address lookup (type an address → that lot's zoning summary plus what's coming within ¼–1 mile). Next: Phase 4 (rezonings, affordable housing layers) and Phase 5 polish.
+Every neighborhood page is generated, and Greenpoint (BK0101) has been checked by hand. Done: the citywide comparison, recent DOB NOW filings (refreshed weekly), lot-level map tiles on Cloudflare R2, and address lookup (type an address → that lot's zoning summary plus what's coming within ¼–1 mile). Next: Phase 4 (rezonings, affordable housing layers, combined zoning lots) and Phase 5 polish.
 
 Address lookup needs `GEOCLIENT_SUBSCRIPTION_KEY` (root `.env` for `make dev`, Vercel project environment variables in production).
 

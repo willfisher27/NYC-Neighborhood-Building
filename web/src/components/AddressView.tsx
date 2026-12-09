@@ -149,6 +149,23 @@ function wideNote(frac: number): string {
   return 'Not near a wide street (75 ft or more), so the lower limit applies.'
 }
 
+// §3: city building area runs a few percent above zoning floor area, so 95–110% reads as "about at the limit".
+const NEAR_LIMIT = [0.95, 1.1] as const
+
+function UseSplit({ lot }: { lot: LotDetail }) {
+  const total = lot.built_area ?? lot.bldgarea ?? 0
+  const res = lot.resarea ?? 0
+  const com = lot.comarea ?? 0
+  if (total <= 0 || (res <= 0 && com <= 0)) return null
+  const rest = total - res - com
+  const parts = [
+    res > 0 && `${fmtSqft(res)} homes`,
+    com > 0 && `${fmtSqft(com)} shops, offices and other uses`,
+    rest > total * 0.02 && `${fmtSqft(rest)} not broken out`,
+  ].filter(Boolean)
+  return <span className="sub">{parts.join(' · ')}</span>
+}
+
 function overNote(lot: LotDetail): string {
   const affOk = lot.allowed_aff_area != null && lot.built_area != null && lot.built_area <= lot.allowed_aff_area * 1.02
   const parts = [
@@ -184,8 +201,17 @@ function LotSummary({ lot, nearby, meta }: { lot: LotDetail; nearby: NearbyCell 
   if (lot.capacity_eligible && pct != null) {
     headline = (
       <>
-        This lot has built <strong>{fmtPct(pct)}</strong> of the floor area its zoning allows.
-        {pct > 1 && overNote(lot)}
+        {pct >= NEAR_LIMIT[0] && pct <= NEAR_LIMIT[1] ? (
+          <>
+            This lot is built to <strong>about its zoning limit</strong>. City records put it at {fmtPct(pct)}, but
+            they measure building area a little differently from zoning, so anything from 95% to 110% means about full.
+          </>
+        ) : (
+          <>
+            This lot has built <strong>{fmtPct(pct)}</strong> of the floor area its zoning allows.
+            {pct > NEAR_LIMIT[1] && overNote(lot)}
+          </>
+        )}
       </>
     )
   } else if (!lot.housing_allowed) {
@@ -251,7 +277,10 @@ function LotSummary({ lot, nearby, meta }: { lot: LotDetail; nearby: NearbyCell 
         </dl>
         <dl>
           <dt>Floor area built</dt>
-          <dd>{fmtSqft(lot.built_area ?? lot.bldgarea)}</dd>
+          <dd>
+            {fmtSqft(lot.built_area ?? lot.bldgarea)}
+            <UseSplit lot={lot} />
+          </dd>
           <dt>Allowed for housing</dt>
           <dd>
             {lot.housing_allowed ? fmtSqft(lot.allowed_std_area) : 'None'}

@@ -69,7 +69,7 @@ def stage_pluto(con: duckdb.DuckDBPyConnection, path: str) -> None:
         "histdist", "version",
     ]
     num_cols = [
-        "lotarea", "bldgarea", "numbldgs", "numfloors", "unitsres", "yearbuilt", "builtfar",
+        "lotarea", "bldgarea", "resarea", "comarea", "numbldgs", "numfloors", "unitsres", "yearbuilt", "builtfar",
         "residfar", "affresfar", "commfar", "facilfar", "latitude", "longitude",
     ]
     code_cols = ["areasource", "lottype", "plutomapid", "borocode"]

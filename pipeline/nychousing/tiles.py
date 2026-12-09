@@ -45,14 +45,14 @@ LOT_BUCKET = 20  # tax blocks per lot-detail file (~1,900 files, ~25 KB gzipped 
 
 # Bump when tile fields, lot-detail fields or capacity formulas change, so new names are used
 # (old ones are cached as immutable).
-LOTS_SCHEMA = 4
+LOTS_SCHEMA = 5
 
 LOT_COLUMNS = [
     "address", "nta2020", "landuse", "bldgclass", "ownertype",
     "zonedist1", "zonedist2", "zonedist3", "zonedist4", "overlay1", "overlay2",
     "spdist1", "spdist2", "spdist3", "ltdheight", "splitzone", "transitzone",
     "mih_opt1", "mih_opt2", "mih_opt3", "mih_opt4",
-    "lotarea", "bldgarea", "numfloors", "unitsres", "yearbuilt",
+    "lotarea", "bldgarea", "resarea", "comarea", "numfloors", "unitsres", "yearbuilt",
     "builtfar", "residfar", "affresfar", "std_far", "wide_rule", "wide_frac",
     "built_area", "allowed_std_area", "allowed_aff_area", "pct_built_std",
     "housing_allowed", "capacity_eligible", "capacity_excluded_use", "is_nycha", "area_unknown",

@@ -155,5 +155,6 @@ caption { text-align: left; font-size: 13px; color: var(--text-secondary); paddi
 .lot-grid dl { margin: 0; display: grid; grid-template-columns: minmax(110px, 45%) 1fr; gap: 6px 12px; align-content: start; }
 .lot-grid dt { color: var(--text-secondary); font-size: 14px; }
 .lot-grid dd { margin: 0; font-weight: 600; }
+.lot-grid dd .sub { display: block; font-size: 13px; font-weight: 400; color: var(--text-secondary); }
 .disclaimer { background: var(--note-bg); padding: 10px 14px; border-radius: 8px; font-size: 14px; }
 .map-block { margin: 12px 0 20px; }

@@ -23,7 +23,7 @@ PLUTO_COLUMNS = [
     "zonedist1", "zonedist2", "zonedist3", "zonedist4", "overlay1", "overlay2",
     "spdist1", "spdist2", "spdist3", "ltdheight", "splitzone",
     "bldgclass", "landuse", "ownertype", "ownername",
-    "lotarea", "bldgarea", "areasource", "numbldgs", "numfloors", "unitsres",
+    "lotarea", "bldgarea", "resarea", "comarea", "areasource", "numbldgs", "numfloors", "unitsres",
     "lottype", "yearbuilt", "builtfar",
     "residfar", "affresfar", "commfar", "facilfar",
     "transitzone", "mih_opt1", "mih_opt2", "mih_opt3", "mih_opt4",

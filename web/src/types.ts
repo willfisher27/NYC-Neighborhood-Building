@@ -180,6 +180,8 @@ export interface LotDetail {
   mih_opt4: number
   lotarea: number | null
   bldgarea: number | null
+  resarea: number | null
+  comarea: number | null
   numfloors: number | null
   unitsres: number | null
   yearbuilt: number | null
