@@ -12,6 +12,7 @@ Raw files are immutable: each pull writes a new dated file and appends an entry
 from __future__ import annotations
 
 import csv
+from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
 import io
 import json
@@ -147,18 +148,22 @@ def fetch_acris_zoning(ds: dict, out_path) -> int:
     ids = list(by_id)
     cols = ["document_id", "doc_type", "document_date", "recorded_datetime",
             "borough", "block", "lot", "air_rights", "partial_lot"]
+    def legals(batch: list[str]) -> list[dict]:
+        # 300 IDs keeps the URL under Socrata's limit (414 beyond ~1000)
+        where = "document_id in (" + ",".join(f"'{x}'" for x in batch) + ")"
+        legal_params = {"$select": "document_id,borough,block,lot,air_rights,partial_lot",
+                        "$where": where, "$limit": 50_000}
+        return json.loads(_get(f"{SOCRATA_BASE}/resource/{ds['legals_id']}.json?"
+                               + urllib.parse.urlencode(legal_params)))
+
+    batches = [ids[i:i + 300] for i in range(0, len(ids), 300)]
     rows = 0
-    with open(out_path, "w", newline="") as f:
+    # ~9 s per batch from Socrata; 8 at a time brings ~160 batches from ~24 min to ~5 min
+    with open(out_path, "w", newline="") as f, ThreadPoolExecutor(8) as pool:
         w = csv.writer(f)
         w.writerow(cols)
-        for i in range(0, len(ids), 300):
-            batch = ids[i:i + 300]
-            where = "document_id in (" + ",".join(f"'{x}'" for x in batch) + ")"
-            legal_params = {"$select": "document_id,borough,block,lot,air_rights,partial_lot",
-                            "$where": where, "$limit": 50_000}
-            legals = json.loads(_get(f"{SOCRATA_BASE}/resource/{ds['legals_id']}.json?"
-                                     + urllib.parse.urlencode(legal_params)))
-            for r in legals:
+        for result in pool.map(legals, batches):
+            for r in result:
                 d = by_id[r["document_id"]]
                 w.writerow([d.get(c) if c in d else r.get(c) for c in cols])
                 rows += 1
