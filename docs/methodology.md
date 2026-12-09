@@ -88,7 +88,7 @@ pct_built_NTA = Σ built_area / Σ allowed_area   (over eligible lots in the NTA
 
 **v2 (optional):** a wide/narrow-street adjustment if a street-width source is found. Not needed for launch, since PLUTO now carries the City of Yes standard and affordable maximums.
 
-**Lot map ("Room to grow"):** each lot polygon (MapPLUTO, from zoom 13) is shaded by its own `pct_built_std`, binned: under 25%, 25–50%, 50–75%, 75–100%, at or over 100%. Darker means more of the allowed floor area is still unbuilt. Lots that aren't capacity-eligible (no housing allowed, parks, NYCHA, excluded uses, unknown area) are gray. Below zoom 13 the lots aren't drawn, since tiles at that zoom would have to drop lots.
+**Lot map ("Room to grow"):** each lot polygon in the selected neighborhood (MapPLUTO, from zoom 13) is shaded by its own `pct_built_std`, binned: under 25%, 25–50%, 50–75%, 75–100%, at or over 100%. Darker means more of the allowed floor area is still unbuilt. Lots that aren't capacity-eligible (no housing allowed, parks, NYCHA, excluded uses, unknown area) are gray. Below zoom 13 the lots aren't drawn, since tiles at that zoom would have to drop lots.
 
 **UI language:** "This neighborhood has built X% of the floor area its zoning allows." Never "X more homes could be built" without a labeled unit-size assumption.
 

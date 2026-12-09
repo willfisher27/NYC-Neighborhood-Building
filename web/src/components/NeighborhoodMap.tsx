@@ -134,9 +134,10 @@ export function NeighborhoodMap({ n, tiles }: { n: Neighborhood; tiles: Meta['ti
       setZoom(m.getZoom())
       if (tiles) {
         m.addSource('lots', { type: 'vector', url: `pmtiles://${tiles.url}`, promoteId: 'bbl' })
-        // Room to grow: every lot, colored by % of allowed floor area built
+        // Room to grow: this neighborhood's lots, colored by % of allowed floor area built
         m.addLayer({
           id: 'lots-capacity', type: 'fill', source: 'lots', 'source-layer': 'lots', minzoom: tiles.min_zoom,
+          filter: ['==', ['get', 'n'], n.code],
           paint: { 'fill-color': roomColor, 'fill-opacity': 0.8, 'fill-outline-color': '#ffffff' },
         })
         // Underused: only this neighborhood's underused lots (from the weekly JSON, by BBL)
@@ -254,14 +255,14 @@ export function NeighborhoodMap({ n, tiles }: { n: Neighborhood; tiles: Meta['ti
         <label>
           <input type="radio" name="layer" checked={layer === 'pipeline'} onChange={() => setLayer('pipeline')} /> Coming soon
         </label>
+        <label>
+          <input type="radio" name="layer" checked={layer === 'underused'} onChange={() => setLayer('underused')} /> Underused lots
+        </label>
         {tiles && (
           <label>
             <input type="radio" name="layer" checked={layer === 'capacity'} onChange={() => setLayer('capacity')} /> Room to grow
           </label>
         )}
-        <label>
-          <input type="radio" name="layer" checked={layer === 'underused'} onChange={() => setLayer('underused')} /> Underused lots
-        </label>
       </fieldset>
       {failed && (
         <p className="map-fallback" role="status">

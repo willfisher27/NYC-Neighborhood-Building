@@ -13,6 +13,7 @@ which drop out when a new building is filed) are highlighted in the browser by B
   h    1 = housing allowed (ResidFAR > 0, not PARK)
   p    % of allowed floor area built (integer), capacity-eligible lots only
   z    ZoneDist1
+  n    2020 NTA code (so the map can show one neighborhood's lots)
 """
 
 from __future__ import annotations
@@ -31,8 +32,12 @@ TILES_DIR = PROCESSED / "tiles"
 MIN_ZOOM = 13  # below this, tippecanoe would have to drop lots; the map shows dots instead
 
 
+# Bump when the tile fields change, so a new file name is used (old ones are cached as immutable).
+TILES_SCHEMA = 2
+
+
 def tiles_name() -> str:
-    return f"lots-{RELEASES['pluto']['version']}.pmtiles"
+    return f"lots-{RELEASES['pluto']['version']}-s{TILES_SCHEMA}.pmtiles"
 
 
 def tiles_url() -> str | None:
@@ -61,6 +66,7 @@ def build() -> Path:
             CASE WHEN m.housing_allowed THEN 1 ELSE 0 END AS h,
             CASE WHEN m.capacity_eligible THEN CAST(round(100 * m.pct_built_std) AS INTEGER) END AS p,
             m.zonedist1 AS z,
+            m.nta2020 AS n,
             ST_Transform(p.geom, 'EPSG:2263', 'EPSG:4326') AS geom
         FROM ST_Read('/vsizip/{zip_path}/MapPLUTO.shp') p
         LEFT JOIN '{metrics}' m ON m.bbl = lpad(CAST(CAST(p.BBL AS BIGINT) AS VARCHAR), 10, '0')
