@@ -4,6 +4,7 @@ import { Acknowledgements } from './components/Acknowledgements'
 import { AddressSearch } from './components/AddressSearch'
 import { AddressView } from './components/AddressView'
 import { Built } from './components/Built'
+import { ZoningChanges } from './components/ZoningChanges'
 import { Capacity } from './components/Capacity'
 import { Compare } from './components/Compare'
 import { MapErrorBoundary, NeighborhoodMap } from './components/NeighborhoodMap'
@@ -99,6 +100,11 @@ export default function App() {
           <h1>
             {lotBbl ? 'Near an address' : isCompare || !nta ? 'Compare neighborhoods' : nta.name}
             {!isCompare && !lotBbl && nta && <span className="borough">{nta.borough}</span>}
+            {!isCompare && !lotBbl && nta?.zoning_changes.fast_track && (
+              <a className="badge badge-link" href="#zoning" onClick={(e) => jump(e, 'zoning')}>
+                Affordable Housing Fast Track
+              </a>
+            )}
           </h1>
           <label className="picker">
             <span>Neighborhood</span>
@@ -124,6 +130,7 @@ export default function App() {
             <a href="#built" onClick={(e) => jump(e, 'built')}>Built</a>
             <a href="#pipeline" onClick={(e) => jump(e, 'pipeline')}>Coming soon</a>
             <a href="#capacity" onClick={(e) => jump(e, 'capacity')}>Room to grow</a>
+            <a href="#zoning" onClick={(e) => jump(e, 'zoning')}>Zoning changes</a>
             <a href="#underused" onClick={(e) => jump(e, 'underused')}>Underused lots</a>
             <a href="#about" onClick={(e) => jump(e, 'about')}>About the data</a>
           </nav>
@@ -143,6 +150,7 @@ export default function App() {
             <Built n={nta} meta={meta} />
             <Pipeline n={nta} meta={meta} />
             <Capacity n={nta} meta={meta} citywidePct={meta.citywide.pct_built_std} />
+            <ZoningChanges n={nta} meta={meta} />
             <Underused n={nta} meta={meta} />
           </>
         )}

@@ -158,3 +158,11 @@ caption { text-align: left; font-size: 13px; color: var(--text-secondary); paddi
 .lot-grid dd .sub { display: block; font-size: 13px; font-weight: 400; color: var(--text-secondary); }
 .disclaimer { background: var(--note-bg); padding: 10px 14px; border-radius: 8px; font-size: 14px; }
 .map-block { margin: 12px 0 20px; }
+
+/* Zoning changes (§6) */
+.callout { background: var(--note-bg); border-left: 3px solid var(--text-secondary); padding: 10px 14px; border-radius: 4px; font-size: 15px; }
+.rezonings { padding-left: 18px; margin: 4px 0 12px; }
+.rezonings li { margin: 4px 0; }
+.muted { color: var(--text-secondary); font-size: 14px; }
+a.badge-link { text-decoration: none; }
+a.badge-link:hover { text-decoration: underline; }

@@ -55,17 +55,18 @@ export async function loadNearby(meta: Meta, x: number, y: number, radiusFt: num
       return (await r.json()) as NearbyCell
     }),
   )
-  const out: NearbyCell = { pipeline: [], recent: [], underused: [] }
+  const kinds = ['pipeline', 'recent', 'underused', 'rezoning', 'affordable'] as const
+  const out: NearbyCell = { pipeline: [], recent: [], underused: [], rezoning: [], affordable: [] }
   for (const c of cells) {
     if (!c) continue
-    for (const kind of ['pipeline', 'recent', 'underused'] as const) {
-      for (const p of c[kind]) {
+    for (const kind of kinds) {
+      for (const p of c[kind] ?? []) {
         const dist = Math.hypot(p.x - x, p.y - y)
         if (dist <= radiusFt) (out[kind] as (typeof p)[]).push({ ...p, dist })
       }
     }
   }
-  for (const kind of ['pipeline', 'recent', 'underused'] as const) out[kind].sort((a, b) => a.dist! - b.dist!)
+  for (const kind of kinds) (out[kind] as { dist?: number }[]).sort((a, b) => a.dist! - b.dist!)
   return out
 }
 

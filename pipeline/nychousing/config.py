@@ -98,6 +98,17 @@ DATASETS: dict[str, dict] = {
         "title": "2020 Neighborhood Tabulation Areas",
         "format": "geojson",
     },
+    "zap": {
+        # Land use applications (rezonings etc.); only discretionary actions (D23)
+        "id": "hgx4-8ukb",
+        "title": "Zoning Application Portal (ZAP) – Project Data",
+        "format": "csv",
+    },
+    "zap_bbl": {
+        "id": "2iga-a6mk",
+        "title": "Zoning Application Portal (ZAP) – BBL",
+        "format": "csv",
+    },
     "streets": {
         # Mapped street widths (City Map) for the wide-street FAR rule, ZR 23-22 (D22)
         "id": "g6zj-tzgn",

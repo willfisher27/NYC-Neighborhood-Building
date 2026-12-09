@@ -83,6 +83,9 @@ Resolves O8. Prompted by 324 Stanhope St reading 105% built: PLUTO's `ResidFAR` 
 - **Rejected:** assuming every lot is on a wide street (overstates room to grow on mid-block lots, where R6 Quality Housing is 2.20), and keeping `ResidFAR` with only a wording fix (left about a quarter of allowed floor area understated).
 - Cost: the build now needs the MapPLUTO polygons (~150 MB, already in the weekly cache for tiles) and the street centerlines (~33 MB); the spatial step takes ~10 s.
 
+**D23 — Zoning changes layer; affordable data only to explain capacity** (2026-12-09)
+Per the user: stay focused on building capacity and limits. Phase 4's affordable layer is limited to explaining when a building may use the affordable-housing limit (from the Housing Database's `HPDAffrdbl`, no new dataset). New "Zoning changes" section (methodology §6): ZAP zoning map amendments in review, filed, or approved since 2021, flagged when approved after PLUTO's zoning date; plus Affordable Housing Fast Track labels on the 12 community districts DCP named 2026-10-01. ZAP and the Fast Track list are weekly/yearly data, so they go in the site data (neighborhood files, nearby grid), not the R2 lot files. No map layer yet.
+
 ## Open — propose options, then ask
 
 **O1 — Overall architecture** → decided, see D14.

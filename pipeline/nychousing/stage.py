@@ -14,6 +14,7 @@ import duckdb
 
 from .config import MANIFEST, REPO
 from .streets import stage_wide_streets
+from .zoning_changes import stage_zap
 
 
 def latest_raw(name: str) -> dict:
@@ -212,7 +213,8 @@ def stage_census_units(con: duckdb.DuckDBPyConnection, path: str) -> None:
 
 
 def stage_all(con: duckdb.DuckDBPyConnection) -> dict:
-    files = {n: latest_raw(n) for n in ("nta", "pluto", "housingdb", "housingdb_nta", "dobnow", "streets", "mappluto")}
+    files = {n: latest_raw(n) for n in ("nta", "pluto", "housingdb", "housingdb_nta", "dobnow", "streets", "mappluto",
+                                        "zap", "zap_bbl")}
     stage_nta(con, str(REPO / files["nta"]["file"]))
     stage_pluto(con, str(REPO / files["pluto"]["file"]))
     stage_housingdb(con, str(REPO / files["housingdb"]["file"]))
@@ -220,4 +222,5 @@ def stage_all(con: duckdb.DuckDBPyConnection) -> dict:
     stage_dobnow(con, str(REPO / files["dobnow"]["file"]))
     nta_stats = assign_lot_nta(con)
     wide = stage_wide_streets(con, str(REPO / files["streets"]["file"]), str(REPO / files["mappluto"]["file"]))
+    stage_zap(con, str(REPO / files["zap"]["file"]), str(REPO / files["zap_bbl"]["file"]))
     return {"files": files, "lot_nta_assignment": nta_stats, "wide_streets": wide}

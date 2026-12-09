@@ -63,8 +63,8 @@ export function Capacity({ n, meta, citywidePct }: { n: Neighborhood; meta: Meta
           zoning rules, so we don't convert this into a number of homes.
         </li>
         <li>
-          The allowed figure is a ceiling. In many medium- and high-density districts it assumes ideal conditions, and it
-          ignores street width, so real buildings often can't reach it.
+          The allowed figure is a ceiling. In R6–R8 districts it uses whichever building type allows more, including the
+          higher limit near streets 75 ft or wider; real buildings often can't reach it because of height and setback rules.
         </li>
         <li>
           Landmarks and historic districts are included, but building there is harder: {fmtInt(c.flag_landmark)} landmark
@@ -75,7 +75,11 @@ export function Capacity({ n, meta, citywidePct }: { n: Neighborhood; meta: Meta
           {c.partly_residential_lots ? ` ${fmtInt(c.partly_residential_lots)} lots where housing is allowed on only part of the lot are left out.` : ''}
         </li>
         <li>Parks, cemeteries, transportation and utility sites, and NYCHA developments are left out.</li>
-        <li>Recent rezonings may not be reflected yet (zoning as of {meta.releases.pluto.source_dates.zoning}).</li>
+        <li>
+          Rezonings approved after {meta.releases.pluto.source_dates.zoning} aren't reflected yet; see{' '}
+          <a href="#zoning">Zoning changes</a>.
+        </li>
+        <li>Lots combined into one zoning lot, or that sold unused floor area to a neighbor, are counted lot by lot.</li>
         <li><strong>Not legal advice.</strong> These are estimates, not a zoning determination. Check ZoLa or a professional before acting.</li>
       </GapsNote>
       <Source>

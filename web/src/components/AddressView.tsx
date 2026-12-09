@@ -14,7 +14,8 @@ import {
 } from '../lookup'
 import { BASEMAP, maplibregl, popup } from '../maplibre'
 import { STAGE_COLOR, UNDERUSED_GROUP, UNDERUSED_GROUP_COLOR, UNDERUSED_GROUP_LABEL } from '../theme'
-import type { LotDetail, Meta, NearbyCell, NtaIndexRow, StageKey } from '../types'
+import type { LotDetail, Meta, NearAffordable, NearRezoning, NearbyCell, NtaIndexRow, StageKey } from '../types'
+import { FastTrackNote, REZONING_STAGE, zapUrl } from './ZoningChanges'
 import { GapsNote, Legend, Source } from './Common'
 
 const STAGE_LABEL: Record<StageKey, string> = {
@@ -166,14 +167,18 @@ function UseSplit({ lot }: { lot: LotDetail }) {
   return <span className="sub">{parts.join(' · ')}</span>
 }
 
-function overNote(lot: LotDetail): string {
-  const affOk = lot.allowed_aff_area != null && lot.built_area != null && lot.built_area <= lot.allowed_aff_area * 1.02
-  const parts = [
+function overNote(lot: LotDetail, aff: NearAffordable | undefined): string {
+  const std = lot.allowed_std_area ?? 0
+  const affArea = lot.allowed_aff_area ?? 0
+  const withinAff = affArea > std && lot.built_area != null && lot.built_area <= affArea * NEAR_LIMIT[1]
+  // §3: say "used the affordable limit" only when HPD counts affordable homes in a new building here
+  if (aff && withinAff)
+    return ` The new building here${aff.year ? ` (finished ${aff.year})` : ''} includes ${fmtInt(aff.affordable_units)} affordable homes counted by HPD, so it could use the higher affordable-housing limit. Measured against that limit, it has built ${fmtPct(lot.built_area! / affArea)}.`
+  return [
     ' Over 100% can happen when a building went up under older rules',
-    affOk && lot.allowed_aff_area! > (lot.allowed_std_area ?? 0) ? ', used an affordable-housing bonus (it is within the affordable limit)' : '',
-    ', or because the city’s building area counts some space zoning doesn’t (like mechanical floors).',
-  ]
-  return parts.join('')
+    withinAff ? ', used an affordable-housing bonus (it fits within that limit, but we have no HPD record of affordable homes here)' : '',
+    ', because the city’s building area counts some space zoning doesn’t (like mechanical floors), or because it is part of a larger zoning lot with a neighbor.',
+  ].join('')
 }
 
 function LotSummary({ lot, nearby, meta }: { lot: LotDetail; nearby: NearbyCell | null; meta: Meta }) {
@@ -186,7 +191,10 @@ function LotSummary({ lot, nearby, meta }: { lot: LotDetail; nearby: NearbyCell 
     underused: nearby?.underused.find((u) => u.bbl === lot.bbl),
     pipeline: nearby?.pipeline.filter((p) => p.bbl === lot.bbl) ?? [],
     recent: nearby?.recent.filter((p) => p.bbl === lot.bbl) ?? [],
+    rezoning: nearby?.rezoning.filter((p) => p.bbl === lot.bbl) ?? [],
+    affordable: nearby?.affordable.find((p) => p.bbl === lot.bbl),
   }
+  const fastTrack = !!lot.nta2020 && meta.fast_track.cdtas.includes(lot.nta2020.slice(0, 4))
   const limits = [
     lot.flag_landmark && 'It is an individual landmark; changes need Landmarks Preservation Commission approval.',
     lot.flag_histdist && 'It is in a historic district; changes need Landmarks Preservation Commission approval.',
@@ -209,7 +217,7 @@ function LotSummary({ lot, nearby, meta }: { lot: LotDetail; nearby: NearbyCell 
         ) : (
           <>
             This lot has built <strong>{fmtPct(pct)}</strong> of the floor area its zoning allows.
-            {pct > NEAR_LIMIT[1] && overNote(lot)}
+            {pct > NEAR_LIMIT[1] && overNote(lot, onLot.affordable)}
           </>
         )}
       </>
@@ -228,8 +236,28 @@ function LotSummary({ lot, nearby, meta }: { lot: LotDetail; nearby: NearbyCell 
     <section id="lot" aria-labelledby="lot-zoning-h">
       <h2 id="lot-zoning-h">What zoning allows on this lot</h2>
       <p className="lede">{headline}</p>
-      {(onLot.underused || onLot.pipeline.length > 0 || onLot.recent.length > 0) && (
+      {(onLot.underused || onLot.pipeline.length > 0 || onLot.recent.length > 0 || onLot.rezoning.length > 0 || fastTrack) && (
         <ul className="lot-tags">
+          {onLot.rezoning.map((r) => (
+            <li key={r.id}>
+              Part of the{' '}
+              <a href={zapUrl(meta, r.id)} target="_blank" rel="noreferrer">
+                {r.name}
+              </a>{' '}
+              ({REZONING_STAGE[r.stage].toLowerCase()}
+              {r.stage === 'approved' ? ` ${fmtDate(r.approved)}` : ''}).
+              {r.stage !== 'approved'
+                ? ' If approved, the allowed floor area below would change.'
+                : r.after_pluto
+                  ? ' The allowed floor area below is from before it; City Planning hasn’t updated this lot’s zoning yet.'
+                  : ''}
+            </li>
+          ))}
+          {fastTrack && (
+            <li>
+              <FastTrackNote meta={meta} />
+            </li>
+          )}
           {onLot.underused && (
             <li>
               On our <a href="#underused-near">underused lots</a> list:{' '}
@@ -479,6 +507,31 @@ function NearbyTables({ near, meta, radiusMi }: { near: NearbyCell; meta: Meta; 
           {more('u', near.underused.length, 'underused lots')}
         </div>
       )}
+      <h3 id="rezonings-near">Rezonings within {r}</h3>
+      {(() => {
+        // one row per project, at its nearest lot
+        const seen = new Map<string, NearRezoning>()
+        for (const z of near.rezoning) if (!seen.has(z.id)) seen.set(z.id, z)
+        const list = [...seen.values()]
+        if (list.length === 0)
+          return <p className="explain">No rezonings filed or approved since {meta.rezonings.since.slice(0, 4)} within {r}.</p>
+        return (
+          <ul className="rezonings">
+            {list.map((z) => (
+              <li key={z.id}>
+                <a href={zapUrl(meta, z.id)} target="_blank" rel="noreferrer">
+                  {z.name}
+                </a>{' '}
+                <span className="muted">
+                  · {REZONING_STAGE[z.stage]}
+                  {z.stage === 'approved' ? ` ${fmtDate(z.approved)}` : ''} · {fmtMiles(z.dist)}
+                  {z.mih && ' · Mandatory Inclusionary Housing'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )
+      })()}
     </>
   )
 }

@@ -51,12 +51,17 @@ DOB is mid-migration from BIS to DOB NOW, so the full picture needs both systems
 ## 2. Coming soon (pre-permit)
 
 ### Zoning Application Portal (ZAP)
-- **Project data:** `hgx4-8ukb` · **BBL file:** `2iga-a6mk`
+- **Project data:** `hgx4-8ukb` · **BBL file:** `2iga-a6mk` ✅ checked 2026-12-09: 33,014 projects, 135,938 project-lot rows, both updated 2026-11-05. Pipeline names `zap`, `zap_bbl`.
+- **Fields used:** `actions` (semicolon list; `ZM` = zoning map amendment, can be null), `project_status` (Complete, Active, On-Hold, Withdrawn-Other, Terminated …), `public_status` (Completed, Filed, Noticed, In Public Review), `approval_date`, `certified_referred`, `app_filed_date`, `applicant_type` (`DCP` = City plan), `mih_flag` ('true'/'false'/null). In the BBL file, `bbl` is the validated current lot (can be a condo billing lot 750x); 1,152 rows have none.
+- **Quirk:** `project_status = 'Active'` with `public_status = 'Completed'` and an `approval_date` is an approved project whose record isn't closed; we treat it as approved.
 - **What:** Land use applications (ULURP, rezonings, special permits) since the 1970s, with status and affected lots.
 - **Quirk:** only covers discretionary actions. As-of-right projects don't appear here.
 
 ### Zoning Map Amendments
 - Part of DCP's Zoning GIS data (see §3). Shows adopted and proposed rezoning boundaries.
+
+### Affordable Housing Fast Track districts
+- 12 community districts named by DCP on 2026-10-01 under the Charter amendment approved November 2025; in effect 2027-01-01 for five years (next list Oct 2031). ✅ Checked 2026-12-09: the [Mayor's Office release](https://www.nyc.gov/mayors-office/news/2026/10/mamdani-administration-puts-12-neighborhoods-on-fast-track-for-a), NBC New York, 6sqft and amNY agree on the list. Hard-coded in `pipeline/nychousing/zoning_changes.py`; update when DCP issues a new list.
 
 ## 3. Zoning & capacity
 
@@ -88,7 +93,7 @@ DOB is mid-migration from BIS to DOB NOW, so the full picture needs both systems
 
 ### City of Yes supporting layers (optional now)
 - **Greater Transit Zone:** `vhqf-adkz` · **Transit Zones:** `6ztr-wgff`. Only needed for map display; PLUTO's `TrnstZone` covers lot-level lookups.
-- Street width (wide vs. narrow streets): only needed for the optional v2 capacity adjustment. Source **TBD**.
+- **Street width — Digital City Map street centerlines:** `g6zj-tzgn` ✅ checked 2026-12-08: 54,061 segments, updated 2024-05-03. Pipeline name `streets` (GeoJSON, EPSG:4326). `streetwidt` is the mapped width as text ('60', '>75', '~80', 'Unknown', 'n/a', '60-75'; 6,479 non-numeric). Also `feat_type` (Mapped_St, Not_mapped, Former_St) and `roadway_typ` (Surface_ST, Bridge, Viadct, Subsurfc, Walkway …). Used for the wide-street rule (D22, methodology §3).
 
 ### Landmarks & historic districts
 - **Individual Landmark Sites:** `buis-pvji` ✅ (2026-12-08; has `bbl`, `nta2020`).

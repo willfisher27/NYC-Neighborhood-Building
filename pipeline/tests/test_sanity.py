@@ -107,14 +107,15 @@ def test_nearby_cells_hold_their_own_points():
     if not folder.exists():
         pytest.skip("run `make build` first")
     cell = json.loads(meta_path.read_text())["nearby"]["cell_ft"]
-    totals = {"pipeline": 0, "recent": 0, "underused": 0}
+    totals = {k: 0 for k in json.loads(meta_path.read_text())["nearby"]["points"]}
     for f in folder.glob("*.json"):
         cx, cy = map(int, f.stem.split("_"))
         for kind, pts in json.loads(f.read_text()).items():
             totals[kind] += len(pts)
             for p in pts:
                 assert int(p["x"] // cell) == cx and int(p["y"] // cell) == cy, (f.name, p)
-                assert 40.49 < p["lat"] < 40.92 and -74.27 < p["lon"] < -73.68
+                if "lat" in p:  # affordable points are matched by lot only
+                    assert 40.49 < p["lat"] < 40.92 and -74.27 < p["lon"] < -73.68
     assert totals == json.loads(meta_path.read_text())["nearby"]["points"]
 
 

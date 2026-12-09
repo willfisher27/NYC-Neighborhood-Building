@@ -150,6 +150,26 @@ Community gardens are already out: PLUTO reclassifies GreenThumb gardens on vaca
 5. **On this lot:** if the lot itself is on the underused list or has a pipeline/recent job (same BBL), say so.
 6. Show the zoning disclaimer ("an estimate, not a zoning determination or legal advice") and a link to ZoLa.
 
+## 6. Zoning changes
+Explains where §3's allowed floor area may be out of date or about to change. No floor area or home counts are estimated for rezonings.
+
+**Rezonings (ZAP).** Zoning Application Portal projects (`hgx4-8ukb`) whose `actions` include `ZM` (zoning map amendment), with their lots from `2iga-a6mk` (`bbl`, 10 characters; rows without one are dropped).
+- **Approved:** `approval_date` set, `project_status` not Withdrawn/Terminated, and approved on or after 2021-01-01.
+- **In public review:** no approval date, status Active or On-Hold, `public_status = 'In Public Review'` (date shown: `certified_referred`).
+- **Filed:** same, with `public_status` Filed or Noticed (date shown: `app_filed_date`).
+- Everything else (withdrawn, terminated, older approvals) is left out.
+- **Not yet in our numbers:** approved after PLUTO's zoning source date (`RELEASES.pluto.source_dates.zoning`).
+- Neighborhood: each lot's PLUTO NTA; a project is listed in every NTA it has lots in, with that NTA's lot count. Lots not in PLUTO are dropped (logged).
+- Lot page: "part of the … rezoning" when the lot's BBL is listed; the address page lists rezonings with a lot within the radius (distance to the nearest listed lot).
+- Also flagged: City neighborhood plans (`applicant_type = 'DCP'`) and Mandatory Inclusionary Housing (`mih_flag`).
+- Not shown: text amendments (e.g. City of Yes) and special permits.
+
+**Affordable Housing Fast Track.** The 12 community districts DCP named on 2026-10-01 (Charter, as amended Nov 2025) as having the lowest affordable housing production: Brooklyn 10, 12, 18; Manhattan 7, 8; Queens 4, 5, 10, 11, 13; Staten Island 2, 3. From 2027-01-01 for five years, rezonings that add affordable housing there get a shorter public review and the City Council no longer has the final say. It is labeled, not modeled: allowed floor area changes only when a rezoning is approved.
+- Neighborhood: NTAs whose `cdta2020` is one of the 12 (NTAs nest in CDTAs, which approximate community districts): 58 NTAs, 41 residential.
+- Lot page: same test on the lot's NTA.
+
+**Affordable homes and the affordable limit (§3).** On the lot page, a lot above 110% of the standard limit but within 110% of `AffResFAR` is said to use the affordable-housing limit only if a completed Housing Database new building on the lot has `HPDAffrdbl > 0` (HPD-counted affordable homes); the page then gives % built against the affordable limit. Otherwise it says a bonus is possible but unconfirmed. Neighborhood figures don't change.
+
 ## Required acknowledgements (must appear in the UI)
 1. **Floor area isn't homes.** Capacity is floor area; actual units depend on unit sizes, building design, and other zoning rules.
 2. **Coming-soon gaps.** Projects that don't need public review don't appear until they file with DOB. A permit doesn't mean construction has started, and some permitted projects stall.

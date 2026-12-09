@@ -18,6 +18,8 @@ export interface Meta {
   tiles: { url: string; min_zoom: number; lots_url: string; lot_bucket: number } | null
   nearby: { cell_ft: number; points: Record<string, number> }
   underused_categories: Record<UnderusedKey, string>
+  fast_track: { cdtas: string[]; announced: string; effective: string; through: string; source: string }
+  rezonings: { since: string; project_url: string; projects: number; approved: number }
   sources: Record<string, { id: string; title: string; pulled_at: string; rows: number }>
   years: [number, number]
   citywide: {
@@ -35,6 +37,7 @@ export interface NtaIndexRow {
   name: string
   borough: string
   non_residential: boolean
+  fast_track: boolean
   homes_2020: number | null
   built_net: number
   built_per_1000: number | null
@@ -147,6 +150,7 @@ export interface Neighborhood {
     projects: RecentProject[]
   }
   capacity: Partial<Capacity>
+  zoning_changes: { fast_track: boolean; rezonings: Rezoning[] }
   underused: {
     summary: { category: UnderusedKey; label: string; lots: number; acres: number; unused_area: number }[]
     lots: UnderusedLot[]
@@ -245,8 +249,46 @@ export interface NearUnderused extends NearPoint {
   unused_area: number | null
   pct_built: number | null
 }
+export type RezoningStage = 'in_review' | 'filed' | 'approved'
+export interface Rezoning {
+  id: string
+  name: string
+  brief: string | null
+  stage: RezoningStage
+  approved: string | null
+  certified: string | null
+  filed: string | null
+  mih: boolean
+  city_plan: boolean
+  after_pluto: boolean | null
+  lots: number
+}
+export interface NearRezoning {
+  id: string
+  name: string
+  stage: RezoningStage
+  approved: string | null
+  mih: boolean
+  after_pluto: boolean | null
+  bbl: string
+  lat: number
+  lon: number
+  x: number
+  y: number
+  dist?: number
+}
+export interface NearAffordable {
+  bbl: string
+  affordable_units: number
+  year: number | null
+  x: number
+  y: number
+  dist?: number
+}
 export interface NearbyCell {
   pipeline: NearPipeline[]
   recent: NearRecent[]
   underused: NearUnderused[]
+  rezoning: NearRezoning[]
+  affordable: NearAffordable[]
 }

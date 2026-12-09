@@ -18,7 +18,7 @@ import math
 import shutil
 import sys
 
-from . import metrics, tiles
+from . import metrics, tiles, zoning_changes
 from .download import _load_env
 from .config import PROCESSED, RELEASES, WEB_DATA
 from .stage import connect, stage_all
@@ -132,6 +132,15 @@ def nta_payload(con, code: str, years: list[int]) -> dict:
            ORDER BY unused_area DESC""",
         [code],
     )
+    rezonings = rows(
+        con,
+        """SELECT project_id AS id, name, brief, stage, approved, certified, filed, mih, city_plan,
+                  after_pluto, lots
+           FROM nta_rezonings WHERE nta2020 = ?
+           ORDER BY CASE stage WHEN 'in_review' THEN 0 WHEN 'filed' THEN 1 ELSE 2 END,
+                    approved DESC NULLS LAST, lots DESC""",
+        [code],
+    )
     excluded_nb = one(
         con, "SELECT count(*) AS n FROM lot_metrics WHERE nta2020 = ? AND has_active_nb", [code]
     )["n"]
@@ -152,6 +161,10 @@ def nta_payload(con, code: str, years: list[int]) -> dict:
             "projects": recent_projects,
         },
         "capacity": capacity,
+        "zoning_changes": {
+            "fast_track": (info.get("cdta2020") or "") in zoning_changes.FAST_TRACK["cdtas"],
+            "rezonings": rezonings,
+        },
         "underused": {
             "summary": underused_summary,
             "lots": underused_lots,
@@ -189,6 +202,21 @@ def write_nearby(con) -> dict:
                    round(latitude, 6) AS lat, round(longitude, 6) AS lon,
                    round(x_2263) AS x, round(y_2263) AS y
             FROM lot_metrics WHERE underused_category IS NOT NULL AND x_2263 IS NOT NULL""",
+        # §6: lots in a rezoning (one point per project x lot)
+        "rezoning": """
+            SELECT r.project_id AS id, p.name, p.stage, p.approved, p.mih, r.after_pluto, r.bbl,
+                   round(m.latitude, 6) AS lat, round(m.longitude, 6) AS lon,
+                   round(m.x_2263) AS x, round(m.y_2263) AS y
+            FROM rezoning_lots r JOIN zap_projects p USING (project_id) JOIN lot_metrics m USING (bbl)
+            WHERE m.x_2263 IS NOT NULL""",
+        # §3: completed new buildings with HPD-counted affordable homes (explains use of the affordable limit)
+        "affordable": """
+            SELECT h.bbl, sum(h.hpdaffrdbl) AS affordable_units, max(h.compltyear) AS year,
+                   round(any_value(m.x_2263)) AS x, round(any_value(m.y_2263)) AS y
+            FROM hdb h JOIN lot_metrics m USING (bbl)
+            WHERE h.job_type = 'New Building' AND h.status_code = 5 AND h.hpdaffrdbl > 0
+              AND m.x_2263 IS NOT NULL
+            GROUP BY h.bbl""",
     }
     cells: dict[str, dict[str, list]] = {}
     counts = {}
@@ -227,6 +255,8 @@ def main(argv: list[str]) -> None:
         print(f"  ⚠ DOB NOW statuses not in the stage map (counted as under review): {unmapped}")
     n_recent, n_recent_nta = con.execute("SELECT count(*), count(nta2020) FROM recent").fetchone()
     print(f"  recent filings: {n_recent} jobs, {n_recent - n_recent_nta} without a neighborhood")
+    zc = zoning_changes.zoning_change_tables(con, RELEASES["pluto"]["source_dates"]["zoning"])
+    print(f"  rezonings (ZAP, map amendments in review or approved since {zoning_changes.REZONED_SINCE}): {zc}")
     con.execute(f"COPY (SELECT * FROM lot_metrics) TO '{PROCESSED / 'lot_metrics.parquet'}' (FORMAT parquet)")
     con.execute(f"COPY (SELECT * FROM hdb) TO '{PROCESSED / 'hdb.parquet'}' (FORMAT parquet)")
 
@@ -255,6 +285,7 @@ def main(argv: list[str]) -> None:
         con,
         """SELECT n.nta2020 AS code, n.ntaname AS name, n.boroname AS borough,
                   n.ntatype <> '0' AS non_residential,
+                  n.cdta2020 IN (SELECT unnest(?::VARCHAR[])) AS fast_track,
                   k.homes_2020,
                   coalesce(b.built, 0) AS built_net,
                   1000 * coalesce(b.built, 0) / nullif(k.homes_2020, 0) AS built_per_1000,
@@ -276,6 +307,7 @@ def main(argv: list[str]) -> None:
            LEFT JOIN nta_capacity c USING (nta2020)
            LEFT JOIN (SELECT nta2020, sum(lots) AS lots, sum(acres) AS acres FROM nta_underused GROUP BY 1) u USING (nta2020)
            ORDER BY n.boroname, n.ntaname""",
+        [zoning_changes.FAST_TRACK["cdtas"]],
     )
     (WEB_DATA / "ntas.json").write_text(json.dumps(index, separators=(",", ":")))
 
@@ -302,6 +334,8 @@ def main(argv: list[str]) -> None:
             if tiles.tiles_url() else None
         ),
         "nearby": nearby,
+        "fast_track": zoning_changes.FAST_TRACK,
+        "rezonings": {"since": zoning_changes.REZONED_SINCE, "project_url": zoning_changes.ZAP_PROJECT_URL, **zc},
     }
     (WEB_DATA / "meta.json").write_text(json.dumps(meta, indent=2))
     print(f"  {len(index)} neighborhoods → {WEB_DATA}")

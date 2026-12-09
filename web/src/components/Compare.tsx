@@ -57,7 +57,8 @@ export function Compare({ index, meta }: { index: NtaIndexRow[]; meta: Meta }) {
       <p className="explain">
         Compare how much housing each neighborhood has added, what's permitted, and how much room zoning leaves. Counts
         are divided by the number of homes in 2020 so big and small neighborhoods can be compared. Click a column to sort,
-        or a name to open that neighborhood.
+        or a name to open that neighborhood. "Fast Track" marks the 12 community districts where rezonings that add
+        affordable housing get a shorter review from 2027.
       </p>
       <fieldset className="segmented" style={{ flexWrap: 'wrap' }}>
         <legend className="visually-hidden">Borough</legend>
@@ -100,7 +101,10 @@ export function Compare({ index, meta }: { index: NtaIndexRow[]; meta: Meta }) {
                 <td className="num rank">{i + 1}</td>
                 <th scope="row">
                   <a href={`#${r.code}`}>{r.name}</a>
-                  <span className="sub">{r.borough}</span>
+                  <span className="sub">
+                    {r.borough}
+                    {r.fast_track && ' · Fast Track'}
+                  </span>
                 </th>
                 {COLUMNS.slice(1).map((c) => (
                   <td key={c.key} className="num">
