@@ -4,7 +4,7 @@ import { Acknowledgements } from './components/Acknowledgements'
 import { Built } from './components/Built'
 import { Capacity } from './components/Capacity'
 import { Compare } from './components/Compare'
-import { NeighborhoodMap } from './components/NeighborhoodMap'
+import { MapErrorBoundary, NeighborhoodMap } from './components/NeighborhoodMap'
 import { Pipeline } from './components/Pipeline'
 import { Underused } from './components/Underused'
 import type { Meta, Neighborhood, NtaIndexRow } from './types'
@@ -120,7 +120,9 @@ export default function App() {
           <Compare index={index} meta={meta} />
         ) : (
           <>
-            <NeighborhoodMap n={nta} tiles={meta.tiles} />
+            <MapErrorBoundary key={nta.code}>
+              <NeighborhoodMap n={nta} tiles={meta.tiles} />
+            </MapErrorBoundary>
             <Built n={nta} meta={meta} />
             <Pipeline n={nta} meta={meta} />
             <Capacity n={nta} meta={meta} citywidePct={meta.citywide.pct_built_std} />

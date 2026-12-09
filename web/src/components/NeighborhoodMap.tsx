@@ -3,7 +3,8 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 // MapLibre 6 runs its tile worker from a separate module; let Vite bundle it (with its shared chunk).
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { Protocol } from 'pmtiles'
-import { useEffect, useRef, useState } from 'react'
+import { Component, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { fmtDate, fmtPct, fmtSigned, fmtSqft } from '../format'
 import {
   NO_HOUSING_COLOR,
@@ -100,9 +101,12 @@ function toFeatures(n: Neighborhood) {
 
 export function NeighborhoodMap({ n, tiles }: { n: Neighborhood; tiles: Meta['tiles'] }) {
   const el = useRef<HTMLDivElement>(null)
-  const map = useRef<maplibregl.Map | null>(null)
   const [layer, setLayer] = useState<Layer>('pipeline')
-  const [ready, setReady] = useState(false)
+  // The map whose style + layers have finished loading. Tied to the instance so that, when the
+  // neighborhood changes and a new map is created, nothing draws on it before its own 'load'.
+  const [loaded, setLoaded] = useState<maplibregl.Map | null>(null)
+  const current = useRef<maplibregl.Map | null>(null)
+  const ready = loaded != null
   const [failed, setFailed] = useState(false)
   const [zoom, setZoom] = useState(0)
 
@@ -123,6 +127,7 @@ export function NeighborhoodMap({ n, tiles }: { n: Neighborhood; tiles: Meta['ti
       setFailed(true)
       return
     }
+    current.current = m
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     m.on('zoomend', () => setZoom(m.getZoom()))
     m.on('load', () => {
@@ -198,19 +203,18 @@ export function NeighborhoodMap({ n, tiles }: { n: Neighborhood; tiles: Meta['ti
           new maplibregl.Popup({ closeButton: true, maxWidth: '280px' }).setLngLat(e.lngLat).setDOMContent(div).addTo(m)
         })
       }
-      setReady(true)
+      if (current.current === m) setLoaded(m)
     })
-    map.current = m
     return () => {
       m.remove()
-      map.current = null
-      setReady(false)
+      current.current = null
+      setLoaded(null)
     }
   }, [n, tiles])
 
   useEffect(() => {
-    const m = map.current
-    if (!m || !ready) return
+    const m = loaded
+    if (!m || m !== current.current) return // stale: the map for the previous neighborhood
     const { pipeline, underused, recent } = toFeatures(n)
     ;(m.getSource('pipeline') as maplibregl.GeoJSONSource).setData(pipeline)
     ;(m.getSource('recent') as maplibregl.GeoJSONSource).setData(recent)
@@ -222,7 +226,7 @@ export function NeighborhoodMap({ n, tiles }: { n: Neighborhood; tiles: Meta['ti
       m.setLayoutProperty('lots-capacity', 'visibility', layer === 'capacity' ? 'visible' : 'none')
       m.setLayoutProperty('lots-underused', 'visibility', layer === 'underused' ? 'visible' : 'none')
     }
-  }, [n, layer, ready])
+  }, [n, layer, loaded])
 
   const lotsShown = tiles != null && zoom >= tiles.min_zoom
 
@@ -280,4 +284,25 @@ export function NeighborhoodMap({ n, tiles }: { n: Neighborhood; tiles: Meta['ti
       </p>
     </section>
   )
+}
+
+// If anything in the map throws, keep the rest of the page working (everything on the map is
+// also in the tables). Keyed by neighborhood in App, so it resets when you switch.
+export class MapErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  componentDidCatch(err: unknown) {
+    console.warn('Map error:', err)
+  }
+  render() {
+    return this.state.failed ? (
+      <p className="map-fallback" role="status">
+        The map couldn't load. Everything shown on the map is also listed in the tables below.
+      </p>
+    ) : (
+      this.props.children
+    )
+  }
 }
