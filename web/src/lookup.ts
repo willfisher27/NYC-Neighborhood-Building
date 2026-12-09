@@ -1,5 +1,6 @@
 // Address lookup data (methodology.md §5, D14, D21): lot details from R2, nearby points from
 // 1-mile grid files on the site, distances in NY State Plane feet (EPSG:2263).
+import { dataUrl } from './data'
 import type { GeocodeMatch, GeocodeResult } from './geocode-types'
 import type { LotDetail, Meta, NearbyCell } from './types'
 
@@ -48,7 +49,7 @@ export async function loadNearby(meta: Meta, x: number, y: number, radiusFt: num
       keys.push(`${cx}_${cy}`)
   const cells = await Promise.all(
     keys.map(async (k) => {
-      const r = await fetch(`/data/near/${k}.json`)
+      const r = await fetch(dataUrl(`near/${k}.json`))
       // cells with no points don't exist (the static host may answer with the app page)
       if (!r.ok || !r.headers.get('content-type')?.includes('json')) return null
       return (await r.json()) as NearbyCell

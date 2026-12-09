@@ -9,6 +9,7 @@ import { Compare } from './components/Compare'
 import { MapErrorBoundary, NeighborhoodMap } from './components/NeighborhoodMap'
 import { Pipeline } from './components/Pipeline'
 import { Underused } from './components/Underused'
+import { dataUrl } from './data'
 import type { Meta, Neighborhood, NtaIndexRow } from './types'
 
 const DEFAULT_NTA = 'BK0101' // Greenpoint: the Phase 1 vertical slice
@@ -37,7 +38,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    Promise.all([getJson<Meta>('/data/meta.json'), getJson<NtaIndexRow[]>('/data/ntas.json')])
+    Promise.all([getJson<Meta>(dataUrl('meta.json')), getJson<NtaIndexRow[]>(dataUrl('ntas.json'))])
       .then(([m, i]) => {
         setMeta(m)
         setIndex(i)
@@ -52,7 +53,7 @@ export default function App() {
     window.scrollTo(0, 0)
     if (code === COMPARE || code.startsWith('LOT/')) return
     let live = true
-    getJson<Neighborhood>(`/data/nta/${code}.json`)
+    getJson<Neighborhood>(dataUrl(`nta/${code}.json`))
       .then((d) => live && setNta(d))
       .catch(() => live && setError(`We couldn't find neighborhood ${code}.`))
     return () => {

@@ -1,4 +1,5 @@
 import react from '@vitejs/plugin-react'
+import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { defineConfig, loadEnv, type Plugin, type ViteDevServer } from 'vite'
 
@@ -26,8 +27,20 @@ function localApi(): Plugin {
   }
 }
 
+function dataVersion(): string {
+  try {
+    return JSON.parse(readFileSync(new URL('./public/data/meta.json', import.meta.url), 'utf8')).built_at
+  } catch {
+    return 'dev'
+  }
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '..', 'GEOCLIENT_')
   process.env.GEOCLIENT_SUBSCRIPTION_KEY ??= env.GEOCLIENT_SUBSCRIPTION_KEY
-  return { plugins: [react(), localApi()] }
+  return {
+    plugins: [react(), localApi()],
+    // see src/data.ts: data URLs carry the pipeline build time, so a deploy never mixes versions
+    define: { __DATA_VERSION__: JSON.stringify(dataVersion()) },
+  }
 })
