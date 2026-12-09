@@ -13,7 +13,7 @@ make install   # .venv + pipeline deps + web deps
 make pull      # download Housing Database, PLUTO, NTA boundaries (~250 MB, a few minutes)
 make build     # compute metrics → data/processed/ and web/public/data/
 make test      # metric unit tests + sanity checks vs. DCP's published totals
-make dev       # http://localhost:5173  (#BK0101 = Greenpoint)
+make dev       # http://localhost:5173  (home page; #BK0101 = Greenpoint, #compare, #lot/<BBL>)
 ```
 
 Optional: put a Socrata app token in `.env` (see `.env.example`) to avoid throttling.

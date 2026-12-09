@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { Acknowledgements } from './components/Acknowledgements'
 import { AddressSearch } from './components/AddressSearch'
@@ -6,6 +6,9 @@ import { AddressView } from './components/AddressView'
 import { Built } from './components/Built'
 import { ZoningChanges } from './components/ZoningChanges'
 import { Capacity } from './components/Capacity'
+import { CityBackdrop } from './components/CityBackdrop'
+import { Home } from './components/Home'
+import { NeighborhoodPicker } from './components/NeighborhoodPicker'
 import { Compare } from './components/Compare'
 import { MapErrorBoundary, NeighborhoodMap } from './components/NeighborhoodMap'
 import { Pipeline } from './components/Pipeline'
@@ -13,11 +16,19 @@ import { Underused } from './components/Underused'
 import { dataUrl } from './data'
 import type { Meta, Neighborhood, NtaIndexRow } from './types'
 
-const DEFAULT_NTA = 'BK0101' // Greenpoint: the Phase 1 vertical slice
+const HOME = '' // no hash: the landing page with the three modes
 const COMPARE = 'COMPARE'
+const LAST_NTA = 'lastNta' // localStorage: offered on the home page as "go back to …"
+const lastNta = () => {
+  try {
+    return localStorage.getItem(LAST_NTA)
+  } catch {
+    return null
+  }
+}
 const LOT = /^LOT\/([1-5]\d{9})$/ // #lot/<BBL>: address lookup (methodology.md §5)
 
-const codeFromHash = () => window.location.hash.replace('#', '').toUpperCase() || DEFAULT_NTA
+const codeFromHash = () => window.location.hash.replace('#', '').toUpperCase()
 
 async function getJson<T>(path: string): Promise<T> {
   const r = await fetch(path)
@@ -52,21 +63,23 @@ export default function App() {
 
   useEffect(() => {
     window.scrollTo(0, 0)
-    if (code === COMPARE || code.startsWith('LOT/')) return
+    if (code === HOME || code === COMPARE || code.startsWith('LOT/')) return
     let live = true
     getJson<Neighborhood>(dataUrl(`nta/${code}.json`))
-      .then((d) => live && setNta(d))
+      .then((d) => {
+        if (!live) return
+        setNta(d)
+        try {
+          localStorage.setItem(LAST_NTA, d.code)
+        } catch {
+          /* private mode: no "go back to" link */
+        }
+      })
       .catch(() => live && setError(`We couldn't find neighborhood ${code}.`))
     return () => {
       live = false
     }
   }, [code])
-
-  const byBorough = useMemo(() => {
-    const g: Record<string, NtaIndexRow[]> = {}
-    for (const r of index.filter((r) => !r.non_residential)) (g[r.borough] ??= []).push(r)
-    return g
-  }, [index])
 
   if (error)
     return (
@@ -81,59 +94,61 @@ export default function App() {
     return (
       <main className="page">
         <p role="alert">
-          That link doesn't point to a tax lot. <a href={`#${DEFAULT_NTA}`}>Go to the neighborhood view</a>.
+          That link doesn't point to a tax lot. <a href="#">Go to the home page</a>.
         </p>
       </main>
     )
-  if (!meta || (!isCompare && !lotBbl && !nta))
+  const isHome = code === HOME
+  const isNta = !isHome && !isCompare && !isLot
+  if (!meta || (isNta && nta?.code !== code))
     return (
       <main className="page">
+        <CityBackdrop />
         <p aria-live="polite">Loading…</p>
       </main>
     )
 
+  if (isHome)
+    return (
+      <>
+        <CityBackdrop />
+        <Home index={index} lastNta={lastNta()} />
+        <div className="page">
+          <Acknowledgements meta={meta} />
+        </div>
+      </>
+    )
+
+  const mode = lotBbl ? 'Look up an address' : isCompare ? 'Compare neighborhoods' : 'Explore a neighborhood'
   return (
     <>
+      <CityBackdrop />
       <header className="site-header">
         <div className="page">
-          <p className="eyebrow">NYC Housing Near You</p>
+          <nav className="crumbs" aria-label="Breadcrumb">
+            <a href="#">← NYC Housing Near You</a>
+            <span aria-current="page">{mode}</span>
+          </nav>
           <h1>
             {lotBbl ? 'Near an address' : isCompare || !nta ? 'Compare neighborhoods' : nta.name}
-            {!isCompare && !lotBbl && nta && <span className="borough">{nta.borough}</span>}
-            {!isCompare && !lotBbl && nta?.zoning_changes.fast_track && (
+            {isNta && nta && <span className="borough">{nta.borough}</span>}
+            {isNta && nta?.zoning_changes.fast_track && (
               <a className="badge badge-link" href="#zoning" onClick={(e) => jump(e, 'zoning')}>
                 Affordable Housing Fast Track
               </a>
             )}
           </h1>
-          <label className="picker">
-            <span>Neighborhood</span>
-            <select value={isCompare || lotBbl ? '' : code} onChange={(e) => (window.location.hash = e.target.value)}>
-              {(isCompare || lotBbl) && <option value="">Choose a neighborhood…</option>}
-              {Object.entries(byBorough).map(([boro, rows]) => (
-                <optgroup key={boro} label={boro}>
-                  {rows.map((r) => (
-                    <option key={r.code} value={r.code}>
-                      {r.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-          <a className="compare-link" href={isCompare ? `#${DEFAULT_NTA}` : '#compare'}>
-            {isCompare ? '← Back to a neighborhood' : 'Compare all neighborhoods →'}
-          </a>
-          <AddressSearch />
-          {!isCompare && !lotBbl && (
-          <nav className="jump" aria-label="Sections">
-            <a href="#built" onClick={(e) => jump(e, 'built')}>Built</a>
-            <a href="#pipeline" onClick={(e) => jump(e, 'pipeline')}>Coming soon</a>
-            <a href="#capacity" onClick={(e) => jump(e, 'capacity')}>Room to grow</a>
-            <a href="#zoning" onClick={(e) => jump(e, 'zoning')}>Zoning changes</a>
-            <a href="#underused" onClick={(e) => jump(e, 'underused')}>Underused lots</a>
-            <a href="#about" onClick={(e) => jump(e, 'about')}>About the data</a>
-          </nav>
+          {isNta && <NeighborhoodPicker index={index} value={code} />}
+          {lotBbl && <AddressSearch label="Look up another address" />}
+          {isNta && (
+            <nav className="jump" aria-label="Sections">
+              <a href="#built" onClick={(e) => jump(e, 'built')}>Built</a>
+              <a href="#pipeline" onClick={(e) => jump(e, 'pipeline')}>Coming soon</a>
+              <a href="#capacity" onClick={(e) => jump(e, 'capacity')}>Room to grow</a>
+              <a href="#zoning" onClick={(e) => jump(e, 'zoning')}>Zoning changes</a>
+              <a href="#underused" onClick={(e) => jump(e, 'underused')}>Underused lots</a>
+              <a href="#about" onClick={(e) => jump(e, 'about')}>About the data</a>
+            </nav>
           )}
         </div>
       </header>

@@ -8,7 +8,7 @@ const go = (m: GeocodeMatch) => {
   window.location.hash = `lot/${m.bbl}`
 }
 
-export function AddressSearch() {
+export function AddressSearch({ label = 'Look up an address' }: { label?: string }) {
   const id = useId()
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
@@ -45,7 +45,7 @@ export function AddressSearch() {
   return (
     <div className="address-search">
       <form role="search" onSubmit={submit}>
-        <label htmlFor={id}>Look up an address</label>
+        <label htmlFor={id}>{label}</label>
         <div className="search-row">
           <input
             id={id}
