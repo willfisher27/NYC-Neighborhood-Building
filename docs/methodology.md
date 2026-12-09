@@ -105,7 +105,12 @@ std_FAR   = max(ResidFAR, wide_frac × wide + (1 − wide_frac) × narrow)
 - `LotArea` includes beds of mapped-but-unbuilt "paper streets."
 
 - Over 100% on a single lot is not unusual: buildings from before current rules, affordable-housing bonuses (up to `AffResFAR`), and DOF gross area counting space that zoning floor area doesn't (checked against DOB filings: median +2%, a quarter of new buildings +15% or more) all push it up. So the lot page reads 95–110% as "built to about its zoning limit" (and still shows the figure); above 110% it gives these reasons. Neighborhood figures and the map keep the exact ratio, since the errors mostly cancel out across many lots.
-- Combined zoning lots and air-rights transfers aren't detected: a building that uses a neighbor's unused floor area looks over its limit, and the lot that gave it up can look underused (planned, see O12).
+- **Combined zoning lots (D24).** Zoning applies to the zoning lot, which can be several tax lots, and floor area can move between lots. We stay lot by lot for every figure, but group lots into **combined sites** from ACRIS property records (`bnx9-e6tj` documents of type `ZONE` zoning lot description, `DEVR` development rights, `AIRRIGHT` air rights, joined to their lots in `8h5j-fqxa`):
+  - A `ZONE` document links its lots only if it is the most recent `ZONE` document for every lot it lists (a later description of any of them replaces it). `DEVR` and `AIRRIGHT` documents always link their lots. Only documents listing 2+ PLUTO lots count; linked lots are grouped transitively.
+  - ACRIS lots are matched to PLUTO by BBL; condo unit lots (1001–6999) map to the block's billing lot (7501+) when the block has exactly one; others are dropped (logged).
+  - Site figures: `site_pct = Σ built_area / Σ allowed_std_area` over the site's capacity-eligible lots.
+  - Lot page: says the lot is combined with which lots and gives `site_pct`; when the lot alone reads over 110% but the site is at or under 110%, that is the explanation shown.
+  - Documents say which lots are combined, not how much floor area moved, and older combinations may not be in ACRIS's electronic records.
 
 **Lot map ("Room to grow"):** each lot polygon in the selected neighborhood (MapPLUTO, from zoom 13) is shaded by its own `pct_built_std`, binned: under 25%, 25–50%, 50–75%, 75–100%, at or over 100%. Darker means more of the allowed floor area is still unbuilt. Lots that aren't capacity-eligible (no housing allowed, parks, NYCHA, excluded uses, unknown area) are gray. Below zoom 13 the lots aren't drawn, since tiles at that zoom would have to drop lots.
 
@@ -124,7 +129,7 @@ Only lots where housing is allowed (`ResidFAR > 0`, `ZoneDist1 ≠ 'PARK'`).
 
 Community gardens are already out: PLUTO reclassifies GreenThumb gardens on vacant lots to `QG` (land use 09), and vacant lots zoned PARK to `Q0`.
 
-**Exclude:** NYCHA; `LotType` 8 (alley lot, too narrow to build) and 9 (submerged); lots under 2,000 sq ft; lots with an active new-building job in the Housing Database or recent DOB NOW filings (avoid double-counting). Active means Housing Database `Job_Type = New Building` with status 1–4, or a recent DOB NOW `New Building` / `ALT-CO - New Building…` job in the recent-filings layer, on the same BBL.
+**Exclude:** NYCHA; `LotType` 8 (alley lot, too narrow to build) and 9 (submerged); lots under 2,000 sq ft; lots with an active new-building job in the Housing Database or recent DOB NOW filings (avoid double-counting). Active means Housing Database `Job_Type = New Building` with status 1–4, or a recent DOB NOW `New Building` / `ALT-CO - New Building…` job in the recent-filings layer, on the same BBL. Also lots in a combined site (§3, D24) that has already built 75% or more of its allowed floor area: the room has been used next door.
 
 **Unknown floor area:** the warehouse and low-rise retail/auto rules need `pct_built_std`, so lots whose `BldgArea` is unknown (`BldgArea = 0 AND NumBldgs > 0`, or `AreaSource = '0'`) can't qualify for those two categories. Vacant, parking and garage lots don't depend on floor area.
 

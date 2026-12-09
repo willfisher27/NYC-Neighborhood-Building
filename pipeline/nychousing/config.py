@@ -109,6 +109,15 @@ DATASETS: dict[str, dict] = {
         "title": "Zoning Application Portal (ZAP) – BBL",
         "format": "csv",
     },
+    "acris_zoning": {
+        # Combined zoning lots and development-rights transfers (O12 / D24). ACRIS Real Property
+        # Master filtered by doc type, joined to Real Property Legals (lots).
+        "id": "bnx9-e6tj",
+        "legals_id": "8h5j-fqxa",
+        "title": "ACRIS zoning lot, development rights and air rights documents, with their lots",
+        "format": "acris_zoning",
+        "doc_types": ["ZONE", "DEVR", "AIRRIGHT"],
+    },
     "streets": {
         # Mapped street widths (City Map) for the wide-street FAR rule, ZR 23-22 (D22)
         "id": "g6zj-tzgn",

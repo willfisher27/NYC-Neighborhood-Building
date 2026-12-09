@@ -144,6 +144,9 @@ def nta_payload(con, code: str, years: list[int]) -> dict:
     excluded_nb = one(
         con, "SELECT count(*) AS n FROM lot_metrics WHERE nta2020 = ? AND has_active_nb", [code]
     )["n"]
+    excluded_site = one(
+        con, "SELECT count(*) AS n FROM lot_metrics WHERE nta2020 = ? AND in_used_site", [code]
+    )["n"]
 
     return {
         **info,
@@ -169,6 +172,7 @@ def nta_payload(con, code: str, years: list[int]) -> dict:
             "summary": underused_summary,
             "lots": underused_lots,
             "excluded_active_new_building": excluded_nb,
+            "excluded_combined_site": excluded_site,
         },
     }
 
@@ -208,6 +212,13 @@ def write_nearby(con) -> dict:
                    round(m.latitude, 6) AS lat, round(m.longitude, 6) AS lon,
                    round(m.x_2263) AS x, round(m.y_2263) AS y
             FROM rezoning_lots r JOIN zap_projects p USING (project_id) JOIN lot_metrics m USING (bbl)
+            WHERE m.x_2263 IS NOT NULL""",
+        # D24: lots in a combined zoning lot / development-rights transfer (lot page)
+        "zoning_lot": """
+            SELECT c.bbl, c.site_id, c.site_lots, c.site_built, round(c.site_allowed) AS site_allowed,
+                   c.site_pct, c.recorded, c.doc_types, c.members,
+                   round(m.x_2263) AS x, round(m.y_2263) AS y
+            FROM combined_sites c JOIN lot_metrics m USING (bbl)
             WHERE m.x_2263 IS NOT NULL""",
         # §3: completed new buildings with HPD-counted affordable homes (explains use of the affordable limit)
         "affordable": """
@@ -256,6 +267,11 @@ def main(argv: list[str]) -> None:
     n_recent, n_recent_nta = con.execute("SELECT count(*), count(nta2020) FROM recent").fetchone()
     print(f"  recent filings: {n_recent} jobs, {n_recent - n_recent_nta} without a neighborhood")
     zc = zoning_changes.zoning_change_tables(con, RELEASES["pluto"]["source_dates"]["zoning"])
+    cs = one(con, """SELECT count(DISTINCT site_id) AS sites, count(*) AS lots, max(site_lots) AS largest,
+                            (SELECT count(*) FROM lot_metrics WHERE in_used_site) AS underused_dropped
+                     FROM combined_sites""")
+    print(f"  ACRIS documents: {stage_info['acris_zoning']}")
+    print(f"  combined zoning lots: {cs}")
     print(f"  rezonings (ZAP, map amendments in review or approved since {zoning_changes.REZONED_SINCE}): {zc}")
     con.execute(f"COPY (SELECT * FROM lot_metrics) TO '{PROCESSED / 'lot_metrics.parquet'}' (FORMAT parquet)")
     con.execute(f"COPY (SELECT * FROM hdb) TO '{PROCESSED / 'hdb.parquet'}' (FORMAT parquet)")
@@ -335,6 +351,7 @@ def main(argv: list[str]) -> None:
         ),
         "nearby": nearby,
         "fast_track": zoning_changes.FAST_TRACK,
+        "combined_lots": {"used_threshold": metrics.SITE_USED_THRESHOLD, **cs},
         "rezonings": {"since": zoning_changes.REZONED_SINCE, "project_url": zoning_changes.ZAP_PROJECT_URL, **zc},
     }
     (WEB_DATA / "meta.json").write_text(json.dumps(meta, indent=2))

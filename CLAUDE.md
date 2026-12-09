@@ -51,7 +51,7 @@ CityTracker (citytracker.ai) already does filing-level search, alerts, ACRIS sal
 - **Phase 1 — Vertical slice:** one NTA end to end: built-over-time chart, pipeline list, % FAR built, underused lots, on a map. Validate numbers by hand.
 - **Phase 2 — Citywide:** all NTAs, vector tiles for lots, neighborhood comparison/ranking view.
 - **Phase 3 — Address lookup:** geocode → BBL → lot zoning summary + pipeline within a radius.
-- **Phase 4 — Freshness:** scheduled DOB NOW pulls layered as "recent, not yet verified"; ZAP rezonings layer; HPD affordable layer; combined zoning lots and air rights from ACRIS (plan in O12, docs/decisions.md).
+- **Phase 4 — Freshness:** scheduled DOB NOW pulls layered as "recent, not yet verified"; ZAP rezonings layer; HPD affordable layer; combined zoning lots and air rights from ACRIS (D24).
 - **Phase 5 — Polish & publish:** methodology page, acknowledgements, accessibility, performance, hosting.
 
 ## Commands

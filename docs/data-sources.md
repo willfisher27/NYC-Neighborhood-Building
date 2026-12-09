@@ -60,6 +60,11 @@ DOB is mid-migration from BIS to DOB NOW, so the full picture needs both systems
 ### Zoning Map Amendments
 - Part of DCP's Zoning GIS data (see §3). Shows adopted and proposed rezoning boundaries.
 
+### ACRIS zoning lot documents
+- **Real Property Master** `bnx9-e6tj` + **Real Property Legals** `8h5j-fqxa` ✅ checked 2026-12-09. Document control codes (`7isb-wh4c`): `ZONE` zoning lot description (47,013 docs), `DEVR` development rights (1,250), `AIRRIGHT` air rights (66). Pipeline name `acris_zoning`: the master filtered by doc type, then legals fetched 300 document IDs at a time (~160 requests, several minutes), one CSV row per document × lot.
+- **Fields used:** master `document_id`, `doc_type`, `recorded_datetime` (`document_date` has junk years like 0200, so it's only a fallback); legals `borough`, `block`, `lot`, `air_rights`, `partial_lot`.
+- **Quirks:** most `ZONE` documents list a single lot (they're filed with new-building permits); ~17% list several. Lots can be old numbers (merged/apportioned since) or condo unit lots.
+
 ### Affordable Housing Fast Track districts
 - 12 community districts named by DCP on 2026-10-01 under the Charter amendment approved November 2025; in effect 2027-01-01 for five years (next list Oct 2031). ✅ Checked 2026-12-09: the [Mayor's Office release](https://www.nyc.gov/mayors-office/news/2026/10/mamdani-administration-puts-12-neighborhoods-on-fast-track-for-a), NBC New York, 6sqft and amNY agree on the list. Hard-coded in `pipeline/nychousing/zoning_changes.py`; update when DCP issues a new list.
 

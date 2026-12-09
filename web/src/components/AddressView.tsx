@@ -14,7 +14,7 @@ import {
 } from '../lookup'
 import { BASEMAP, maplibregl, popup } from '../maplibre'
 import { STAGE_COLOR, UNDERUSED_GROUP, UNDERUSED_GROUP_COLOR, UNDERUSED_GROUP_LABEL } from '../theme'
-import type { LotDetail, Meta, NearAffordable, NearRezoning, NearbyCell, NtaIndexRow, StageKey } from '../types'
+import type { LotDetail, Meta, NearAffordable, NearRezoning, NearZoningLot, NearbyCell, NtaIndexRow, StageKey } from '../types'
 import { FastTrackNote, REZONING_STAGE, zapUrl } from './ZoningChanges'
 import { GapsNote, Legend, Source } from './Common'
 
@@ -167,7 +167,14 @@ function UseSplit({ lot }: { lot: LotDetail }) {
   return <span className="sub">{parts.join(' · ')}</span>
 }
 
-function overNote(lot: LotDetail, aff: NearAffordable | undefined): string {
+function siteNote(z: NearZoningLot): string {
+  const others = z.site_lots - 1
+  const how = z.doc_types.some((t) => t !== 'ZONE') ? 'shares development rights' : 'forms one zoning lot'
+  return ` This lot ${how} with ${others} other tax ${others === 1 ? 'lot' : 'lots'}, so floor area can move between them. Together they have built ${fmtPct(z.site_pct)} of what's allowed.`
+}
+
+function overNote(lot: LotDetail, aff: NearAffordable | undefined, site: NearZoningLot | undefined): string {
+  if (site && site.site_pct != null && site.site_pct <= NEAR_LIMIT[1]) return siteNote(site)
   const std = lot.allowed_std_area ?? 0
   const affArea = lot.allowed_aff_area ?? 0
   const withinAff = affArea > std && lot.built_area != null && lot.built_area <= affArea * NEAR_LIMIT[1]
@@ -193,6 +200,7 @@ function LotSummary({ lot, nearby, meta }: { lot: LotDetail; nearby: NearbyCell 
     recent: nearby?.recent.filter((p) => p.bbl === lot.bbl) ?? [],
     rezoning: nearby?.rezoning.filter((p) => p.bbl === lot.bbl) ?? [],
     affordable: nearby?.affordable.find((p) => p.bbl === lot.bbl),
+    site: nearby?.zoning_lot.find((p) => p.bbl === lot.bbl),
   }
   const fastTrack = !!lot.nta2020 && meta.fast_track.cdtas.includes(lot.nta2020.slice(0, 4))
   const limits = [
@@ -217,7 +225,7 @@ function LotSummary({ lot, nearby, meta }: { lot: LotDetail; nearby: NearbyCell 
         ) : (
           <>
             This lot has built <strong>{fmtPct(pct)}</strong> of the floor area its zoning allows.
-            {pct > NEAR_LIMIT[1] && overNote(lot, onLot.affordable)}
+            {pct > NEAR_LIMIT[1] && overNote(lot, onLot.affordable, onLot.site)}
           </>
         )}
       </>
@@ -236,8 +244,26 @@ function LotSummary({ lot, nearby, meta }: { lot: LotDetail; nearby: NearbyCell 
     <section id="lot" aria-labelledby="lot-zoning-h">
       <h2 id="lot-zoning-h">What zoning allows on this lot</h2>
       <p className="lede">{headline}</p>
-      {(onLot.underused || onLot.pipeline.length > 0 || onLot.recent.length > 0 || onLot.rezoning.length > 0 || fastTrack) && (
+      {(onLot.underused || onLot.pipeline.length > 0 || onLot.recent.length > 0 || onLot.rezoning.length > 0 || fastTrack || onLot.site) && (
         <ul className="lot-tags">
+          {onLot.site && (
+            <li>
+              In property records this lot is combined with{' '}
+              {onLot.site.members
+                .filter((b) => b !== lot.bbl)
+                .slice(0, 6)
+                .map((b, i) => (
+                  <span key={b}>
+                    {i > 0 && ', '}
+                    <a href={`#lot/${b}`}>lot {Number(b.slice(6))} on block {Number(b.slice(1, 6))}</a>
+                  </span>
+                ))}
+              {onLot.site.site_lots > 7 && ` and ${onLot.site.site_lots - 7} more`}
+              {onLot.site.recorded ? ` (latest filing ${onLot.site.recorded.slice(0, 4)})` : ''}.
+              {/* the headline already explains it when the site figure is what resolves an over-limit reading */}
+              {!(pct != null && pct > NEAR_LIMIT[1] && (onLot.site.site_pct ?? Infinity) <= NEAR_LIMIT[1]) && siteNote(onLot.site)}
+            </li>
+          )}
           {onLot.rezoning.map((r) => (
             <li key={r.id}>
               Part of the{' '}

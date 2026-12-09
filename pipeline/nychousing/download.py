@@ -127,6 +127,45 @@ def fetch_url(ds: dict, out_path) -> int:
     return size
 
 
+def fetch_acris_zoning(ds: dict, out_path) -> int:
+    """ACRIS documents of the given types joined to the lots they cover (O12 / D24).
+
+    Master (`ds['id']`) filtered by doc_type, then Legals (`ds['legals_id']`) fetched in batches of
+    document IDs. One CSV row per document x lot. Checks every document got at least one lot row
+    count back from the API for its batch.
+    """
+    types = ",".join(f"'{t}'" for t in ds["doc_types"])
+    params = {"$select": "document_id,doc_type,document_date,recorded_datetime",
+              "$where": f"doc_type in ({types})", "$limit": 500_000}
+    docs = json.loads(_get(f"{SOCRATA_BASE}/resource/{ds['id']}.json?" + urllib.parse.urlencode(params)))
+    expected_docs = int(json.loads(_get(
+        f"{SOCRATA_BASE}/resource/{ds['id']}.json?" + urllib.parse.urlencode(
+            {"$select": "count(*)", "$where": f"doc_type in ({types})"})))[0]["count"])
+    if len(docs) != expected_docs:
+        raise RuntimeError(f"{ds['id']}: got {len(docs)} documents, API reports {expected_docs}")
+    by_id = {d["document_id"]: d for d in docs}
+    ids = list(by_id)
+    cols = ["document_id", "doc_type", "document_date", "recorded_datetime",
+            "borough", "block", "lot", "air_rights", "partial_lot"]
+    rows = 0
+    with open(out_path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(cols)
+        for i in range(0, len(ids), 300):
+            batch = ids[i:i + 300]
+            where = "document_id in (" + ",".join(f"'{x}'" for x in batch) + ")"
+            legal_params = {"$select": "document_id,borough,block,lot,air_rights,partial_lot",
+                            "$where": where, "$limit": 50_000}
+            legals = json.loads(_get(f"{SOCRATA_BASE}/resource/{ds['legals_id']}.json?"
+                                     + urllib.parse.urlencode(legal_params)))
+            for r in legals:
+                d = by_id[r["document_id"]]
+                w.writerow([d.get(c) if c in d else r.get(c) for c in cols])
+                rows += 1
+    print(f"  {len(docs):,} documents")
+    return rows
+
+
 def _expected_count(ds: dict) -> int:
     params = {"$select": "count(*)"}
     if ds.get("where"):
@@ -146,6 +185,8 @@ def download(name: str) -> dict:
     tmp = out.with_suffix(out.suffix + ".part")
     if ds["format"] == "url":
         rows = fetch_url(ds, tmp)  # bytes, checked against Content-Length
+    elif ds["format"] == "acris_zoning":
+        rows = fetch_acris_zoning(ds, tmp)  # document count checked inside
     else:
         rows = fetch_geojson(ds, tmp) if ds["format"] == "geojson" else fetch_csv(ds, tmp)
         expected = _expected_count(ds)

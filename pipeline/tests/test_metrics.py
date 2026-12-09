@@ -109,6 +109,29 @@ LOTS += [
     lot("3000030006", "X3", zonedist1="R8", residfar=6.02, affresfar=7.2, lotarea=1000.0,
         bldgarea=3600.0, numbldgs=1.0),
 ]
+# --- NTA X4: combined zoning lots (D24) ---
+LOTS += [
+    # A: vacant 2000 sf, allowed 2.0*2000 = 4000, built 0 -> underused on its own
+    lot("3000040001", "X4", bldgclass="V0", landuse="11", lotarea=2000.0, areasource="4"),
+    # B: neighbor built 20000 on 5000 sf (allowed 10000) -> 200% on its own
+    lot("3000040002", "X4", lotarea=5000.0, bldgarea=20000.0, numbldgs=1.0),
+    # C: vacant 3000 sf; only in an OLD zoning lot doc with A, later re-described alone -> stays separate
+    lot("3000040003", "X4", bldgclass="V0", landuse="11", lotarea=3000.0, areasource="4"),
+    # D, E: linked by a development-rights transfer; D vacant 2500 (allowed 5000), E built 1000 on 2500
+    lot("3000040004", "X4", bldgclass="V0", landuse="11", lotarea=2500.0, areasource="4"),
+    lot("3000040005", "X4", lotarea=2500.0, bldgarea=1000.0, numbldgs=1.0),
+]
+ACRIS = [  # document_id, doc_type, recorded, raw_bbl, bbl
+    ("Z_OLD", "ZONE", "2010-01-01", "3000040001", "3000040001"),
+    ("Z_OLD", "ZONE", "2010-01-01", "3000040003", "3000040003"),
+    ("Z_NEW", "ZONE", "2020-01-01", "3000040001", "3000040001"),
+    ("Z_NEW", "ZONE", "2020-01-01", "3000040002", "3000040002"),
+    ("Z_C", "ZONE", "2015-01-01", "3000040003", "3000040003"),
+    ("DEV1", "DEVR", "2018-01-01", "3000040004", "3000040004"),
+    ("DEV1", "DEVR", "2018-01-01", "3000040005", "3000040005"),
+    ("Z_X", "ZONE", "2019-01-01", "3999999999", None),  # unmatched lot
+]
+
 LOT_WIDE = [
     ("3000030001", 1.0), ("3000030002", 0.0), ("3000030003", 0.5), ("3000030004", 1.0),
     ("3000030005", 1.0), ("3000030006", 1.0),
@@ -173,6 +196,8 @@ def con():
            histdist VARCHAR, ltdheight VARCHAR, splitzone VARCHAR, edesignum VARCHAR)"""
     )
     c.executemany(f"INSERT INTO lots VALUES ({', '.join('?' * len(LOT_COLS))})", LOTS)
+    c.execute("CREATE TABLE acris_zl (document_id VARCHAR, doc_type VARCHAR, recorded DATE, raw_bbl VARCHAR, bbl VARCHAR)")
+    c.executemany("INSERT INTO acris_zl VALUES (?, ?, ?, ?, ?)", ACRIS)
     c.execute("CREATE TABLE lot_wide (bbl VARCHAR, wide_frac DOUBLE)")
     c.executemany("INSERT INTO lot_wide VALUES (?, ?)", LOT_WIDE)
     c.execute(
@@ -365,3 +390,19 @@ def test_wide_street_adjustment(con):
     assert rows["3000030006"][1] == pytest.approx(7200)
     r = q1(con, "SELECT allowed_std_area FROM nta_capacity WHERE nta2020 = 'X3'")
     assert r[0] == pytest.approx(30000 + 24300 + 26000 + 3000 + 6020 + 7200)
+
+
+def test_combined_zoning_lots(con):
+    sites = {r[0]: r[1:] for r in con.execute(
+        "SELECT bbl, site_id, site_lots, site_built, site_allowed, site_pct FROM combined_sites ORDER BY bbl").fetchall()}
+    # A+B (the old A+C doc was replaced by C's own later description): built 20000 / allowed 4000+10000
+    assert sites["3000040001"] == ("3000040001", 2, 20000, 14000, pytest.approx(20000 / 14000))
+    assert sites["3000040002"][0] == "3000040001"
+    assert "3000040003" not in sites
+    # D+E via development rights: 1000 / (5000+5000) = 10%
+    assert sites["3000040004"] == ("3000040004", 2, 1000, 10000, pytest.approx(0.1))
+    cats = dict(con.execute("SELECT bbl, underused_category FROM lot_metrics WHERE nta2020 = 'X4'").fetchall())
+    assert cats["3000040001"] is None  # site already 143% built -> dropped
+    assert cats["3000040003"] == "vacant"
+    assert cats["3000040004"] == "vacant"  # site only 10% built -> stays
+    assert q1(con, "SELECT count(*) FROM lot_metrics WHERE in_used_site")[0] == 1

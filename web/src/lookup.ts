@@ -55,8 +55,8 @@ export async function loadNearby(meta: Meta, x: number, y: number, radiusFt: num
       return (await r.json()) as NearbyCell
     }),
   )
-  const kinds = ['pipeline', 'recent', 'underused', 'rezoning', 'affordable'] as const
-  const out: NearbyCell = { pipeline: [], recent: [], underused: [], rezoning: [], affordable: [] }
+  const kinds = ['pipeline', 'recent', 'underused', 'rezoning', 'affordable', 'zoning_lot'] as const
+  const out: NearbyCell = { pipeline: [], recent: [], underused: [], rezoning: [], affordable: [], zoning_lot: [] }
   for (const c of cells) {
     if (!c) continue
     for (const kind of kinds) {

@@ -86,6 +86,9 @@ Resolves O8. Prompted by 324 Stanhope St reading 105% built: PLUTO's `ResidFAR` 
 **D23 — Zoning changes layer; affordable data only to explain capacity** (2026-12-09)
 Per the user: stay focused on building capacity and limits. Phase 4's affordable layer is limited to explaining when a building may use the affordable-housing limit (from the Housing Database's `HPDAffrdbl`, no new dataset). New "Zoning changes" section (methodology §6): ZAP zoning map amendments in review, filed, or approved since 2021, flagged when approved after PLUTO's zoning date; plus Affordable Housing Fast Track labels on the 12 community districts DCP named 2026-10-01. ZAP and the Fast Track list are weekly/yearly data, so they go in the site data (neighborhood files, nearby grid), not the R2 lot files. No map layer yet.
 
+**D24 — Combined zoning lots from ACRIS** (2026-12-09)
+Resolves O12 (plan as proposed). ACRIS `ZONE`, `DEVR` and `AIRRIGHT` documents group tax lots into combined sites (rules in methodology §3). Figures stay lot by lot; the lot page explains with the site's % built, and §4 drops underused lots whose combined site has already built ≥75% of its allowed floor area. The 75% cut-off is a judgment call: high enough that a site with real room left keeps its vacant lot, low enough to catch lots whose floor area went to the building next door. Site data is weekly, so it goes in the nearby grid, not the R2 lot files. ACRIS is used only for zoning lot structure, not sales or filing search.
+
 ## Open — propose options, then ask
 
 **O1 — Overall architecture** → decided, see D14.
@@ -132,14 +135,7 @@ Options: Observable Plot, Vega-Lite, Recharts, ECharts.
 ~~**O11 — Basemap**~~ (new, 2026-12-08)
 The map needs a background street map. Phase 1 uses **OpenFreeMap** (`tiles.openfreemap.org`, Positron style): free, no API key, no usage limits stated, OpenStreetMap data. Alternatives: Protomaps basemap PMTiles self-hosted on R2 (no third-party dependency, ~100 MB+ NYC extract to host); MapTiler/Stadia free tiers (need a key, have usage caps). _Lean:_ keep OpenFreeMap for now; move to a self-hosted Protomaps extract on R2 before launch if reliability matters. **Needs your confirmation.**
 
-**O12 — Combined zoning lots and air rights (planned, Phase 4)** (new, 2026-12-09)
-Zoning applies to the zoning lot, which can be several tax lots, and floor area can move between them; PLUTO and our §3 figures are per tax lot. Plan, from ACRIS on Open Data (Real Property Master `bnx9-e6tj`, Legals `8h5j-fqxa`; checked 2026-12-09: doc types `ZONE` zoning lot description 47,013 docs, `DEVR` development rights 1,250, `AIRRIGHT` 66):
-1. Pull those documents and their lot lists in the weekly refresh.
-2. Keep documents covering more than one tax lot; later documents replace earlier ones for the same lots. Map old BBLs to current ones (mergers, apportionments, condo billing lots 7501+); report what doesn't match.
-3. Compute % built over the whole combined site; the lot page says "part of a combined zoning lot with …". Neighborhood totals barely change (they already sum lots).
-4. Drop lots whose floor area went to a neighbor from the underused list — likely the main benefit.
-5. Hand-check known combined sites; tests; methodology §3/§4 and a decision entry.
-Limits: documents say which lots are combined, not how much floor area moved; older combinations may not be recorded electronically. Uses ACRIS for capacity only, not sales or filing search (CityTracker's ground). Note: 324 Stanhope St has a single-lot `ZONE` document (2016), so this wouldn't change it.
+**O12 — Combined zoning lots and air rights** → decided, see D24.
 
 **O10 — Analytics / privacy**
 Whether to log address searches at all. _Lean:_ no address logging; privacy-friendly page analytics only.

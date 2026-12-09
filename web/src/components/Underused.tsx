@@ -15,7 +15,7 @@ function flags(l: UnderusedLot) {
 
 export function Underused({ n, meta }: { n: Neighborhood; meta: Meta }) {
   const [showAll, setShowAll] = useState(false)
-  const { summary, lots, excluded_active_new_building } = n.underused
+  const { summary, lots, excluded_active_new_building, excluded_combined_site } = n.underused
   const total = summary.reduce((a, s) => a + s.lots, 0)
   const acres = summary.reduce((a, s) => a + s.acres, 0)
   const shown = showAll ? lots : lots.slice(0, 10)
@@ -101,6 +101,10 @@ export function Underused({ n, meta }: { n: Neighborhood; meta: Meta }) {
         </li>
         <li>
           {fmtInt(excluded_active_new_building)} lots that already have a new building in the pipeline are left out.
+        </li>
+        <li>
+          {fmtInt(excluded_combined_site)} lots are left out because they're part of a combined zoning lot (or sold their
+          development rights) and the combined site has already used most of its allowed floor area.
         </li>
         <li>
           Lots under 2,000 sq ft, alley lots, NYCHA land, and government sites like schools and firehouses are left out.

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import duckdb
 
+from .combined_lots import SITE_USED_THRESHOLD, combined_sites  # noqa: F401 (re-exported)
 from .streets import QH_FAR, wide_street_eligible
 
 # methodology.md §4 building-class lists
@@ -346,6 +347,7 @@ def run_all(con: duckdb.DuckDBPyConnection, cutoff: str) -> list[str]:
     unmapped = recent_filings(con, cutoff)
     nta_recent(con)
     lot_metrics(con)
+    combined_sites(con)  # D24: may clear underused_category, so before nta_underused
     nta_capacity(con)
     nta_underused(con)
     built_by_year(con)

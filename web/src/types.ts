@@ -20,6 +20,7 @@ export interface Meta {
   underused_categories: Record<UnderusedKey, string>
   fast_track: { cdtas: string[]; announced: string; effective: string; through: string; source: string }
   rezonings: { since: string; project_url: string; projects: number; approved: number }
+  combined_lots: { used_threshold: number; sites: number; lots: number }
   sources: Record<string, { id: string; title: string; pulled_at: string; rows: number }>
   years: [number, number]
   citywide: {
@@ -155,6 +156,7 @@ export interface Neighborhood {
     summary: { category: UnderusedKey; label: string; lots: number; acres: number; unused_area: number }[]
     lots: UnderusedLot[]
     excluded_active_new_building: number
+    excluded_combined_site: number
   }
 }
 
@@ -285,10 +287,25 @@ export interface NearAffordable {
   y: number
   dist?: number
 }
+export interface NearZoningLot {
+  bbl: string
+  site_id: string
+  site_lots: number
+  site_built: number | null
+  site_allowed: number | null
+  site_pct: number | null
+  recorded: string | null
+  doc_types: string[]
+  members: string[]
+  x: number
+  y: number
+  dist?: number
+}
 export interface NearbyCell {
   pipeline: NearPipeline[]
   recent: NearRecent[]
   underused: NearUnderused[]
   rezoning: NearRezoning[]
   affordable: NearAffordable[]
+  zoning_lot: NearZoningLot[]
 }

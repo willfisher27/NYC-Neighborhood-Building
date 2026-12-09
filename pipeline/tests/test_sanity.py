@@ -137,7 +137,8 @@ def test_nearby_half_mile_around_1_java_st():
                     found[kind] += [p for p in d[kind] if ((p["x"] - x) ** 2 + (p["y"] - y) ** 2) ** 0.5 <= r]
     # counts drift a little as data refreshes; the 26Q2/26v3 values were exact
     assert len(found["pipeline"]) == pytest.approx(81, abs=15)
-    assert len(found["underused"]) == pytest.approx(29, abs=8)
+    # 29 before D24; 9 Greenpoint Landing parcels (one 34-lot combined site, 95% built) now drop out
+    assert len(found["underused"]) == pytest.approx(20, abs=8)
 
 
 def test_pluto_true_false_flags_parsed(con):
