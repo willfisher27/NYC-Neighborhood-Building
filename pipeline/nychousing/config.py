@@ -117,6 +117,9 @@ DATASETS: dict[str, dict] = {
         "title": "ACRIS zoning lot, development rights and air rights documents, with their lots",
         "format": "acris_zoning",
         "doc_types": ["ZONE", "DEVR", "AIRRIGHT"],
+        # Socrata throttles this pull from CI runners, so the deploy reads a copy on R2, refreshed
+        # monthly by .github/workflows/refresh-acris.yml (or `make acris`). D24.
+        "mirror": "raw/acris_zoning.csv",
     },
     "streets": {
         # Mapped street widths (City Map) for the wide-street FAR rule, ZR 23-22 (D22)

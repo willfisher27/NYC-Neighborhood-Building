@@ -5,6 +5,7 @@ Usage:
     python -m nychousing.download pluto nta  # specific ones
     python -m nychousing.download --missing  # only datasets not in the manifest yet
     python -m nychousing.download --prune    # CI: delete all but the newest raw file per dataset
+    python -m nychousing.download --refresh-mirror  # pull mirrored datasets (ACRIS) and upload to R2
 
 Raw files are immutable: each pull writes a new dated file and appends an entry
 (dataset, file, pull time, row count) to data/raw/manifest.json.
@@ -181,7 +182,7 @@ def _expected_count(ds: dict) -> int:
     return int(json.loads(_get(url))[0]["count"])
 
 
-def download(name: str) -> dict:
+def download(name: str, from_source: bool = False) -> dict:
     ds = DATASETS[name]
     now = dt.datetime.now(dt.timezone.utc)
     folder = RAW / name
@@ -190,7 +191,14 @@ def download(name: str) -> dict:
     out = folder / f"{name}_{now:%Y-%m-%d}.{ext}"
     print(f"{name} ({ds['id']}) -> {out.relative_to(REPO)}")
     tmp = out.with_suffix(out.suffix + ".part")
-    if ds["format"] == "url":
+    mirror_base = os.environ.get("R2_PUBLIC_URL", "").rstrip("/")
+    if ds.get("mirror") and mirror_base and not from_source:
+        # copy on R2 (see config); rows counted from the file
+        fetch_url({**ds, "url": f"{mirror_base}/{ds['mirror']}"}, tmp)
+        with open(tmp, newline="") as f:
+            rows = sum(1 for _ in csv.reader(f)) - 1
+        print(f"  from the R2 mirror ({ds['mirror']})")
+    elif ds["format"] == "url":
         rows = fetch_url(ds, tmp)  # bytes, checked against Content-Length
     elif ds["format"] == "acris_zoning":
         rows = fetch_acris_zoning(ds, tmp)  # document count checked inside
@@ -229,10 +237,25 @@ def prune() -> None:
     print(f"pruned old raw files: {freed / 1e6:.0f} MB")
 
 
+def refresh_mirror(name: str) -> None:
+    """Pull a mirrored dataset from its source and upload it to R2 (monthly workflow / `make acris`)."""
+    from .tiles import _r2  # boto3 only needed here
+
+    entry = download(name, from_source=True)
+    s3, bucket = _r2()
+    s3.upload_file(str(REPO / entry["file"]), bucket, DATASETS[name]["mirror"],
+                   ExtraArgs={"ContentType": "text/csv", "CacheControl": "public, max-age=3600"})
+    print(f"  uploaded to R2: {DATASETS[name]['mirror']} ({entry['rows']:,} rows)")
+
+
 def main(argv: list[str]) -> None:
     _load_env()
     if argv == ["--prune"]:
         prune()
+        return
+    if argv[:1] == ["--refresh-mirror"]:
+        for n in argv[1:] or [n for n in DATASETS if DATASETS[n].get("mirror")]:
+            refresh_mirror(n)
         return
     if "--missing" in argv:
         # only datasets with no raw file yet (e.g. a new dataset on top of a cached data/raw)

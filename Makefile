@@ -2,7 +2,7 @@
 PY := .venv/bin/python
 PIPE := cd pipeline && ../$(PY)
 
-.PHONY: install pull build tiles test dev web-build check
+.PHONY: install pull build tiles acris test dev web-build check
 
 install:            ## Python venv + pipeline deps + web deps
 	python3 -m venv .venv
@@ -18,6 +18,9 @@ build:              ## Build processed data + web/public/data JSON
 tiles:              ## Lot map tiles: download MapPLUTO if needed, build PMTiles, upload to R2 if missing (needs tippecanoe + R2 keys in .env)
 	$(PIPE) -m nychousing.download --missing mappluto
 	$(PIPE) -m nychousing.tiles ensure
+
+acris:              ## Refresh the ACRIS zoning-lot documents from Open Data and update the R2 copy the deploy reads (needs R2 keys in .env)
+	$(PIPE) -m nychousing.download --refresh-mirror acris_zoning
 
 test:               ## Metric unit tests + sanity checks (sanity skips if not built)
 	$(PIPE) -m pytest -q

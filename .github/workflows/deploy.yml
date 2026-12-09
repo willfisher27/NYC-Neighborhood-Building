@@ -26,6 +26,7 @@ jobs:
     env:
       SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
       PYTHONUNBUFFERED: "1"  # show download progress live in the Actions log
+      R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}  # tiles/lot files, and the ACRIS copy the pull reads
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}

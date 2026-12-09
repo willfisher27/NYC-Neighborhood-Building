@@ -61,7 +61,7 @@ DOB is mid-migration from BIS to DOB NOW, so the full picture needs both systems
 - Part of DCP's Zoning GIS data (see §3). Shows adopted and proposed rezoning boundaries.
 
 ### ACRIS zoning lot documents
-- **Real Property Master** `bnx9-e6tj` + **Real Property Legals** `8h5j-fqxa` ✅ checked 2026-12-09. Document control codes (`7isb-wh4c`): `ZONE` zoning lot description (47,013 docs), `DEVR` development rights (1,250), `AIRRIGHT` air rights (66). Pipeline name `acris_zoning`: the master filtered by doc type, then legals fetched 300 document IDs at a time (~160 requests, several minutes), one CSV row per document × lot.
+- **Real Property Master** `bnx9-e6tj` + **Real Property Legals** `8h5j-fqxa` ✅ checked 2026-12-09. Document control codes (`7isb-wh4c`): `ZONE` zoning lot description (47,013 docs), `DEVR` development rights (1,250), `AIRRIGHT` air rights (66). Pipeline name `acris_zoning`: the master filtered by doc type, then legals fetched 300 document IDs at a time (~160 requests, several minutes), one CSV row per document × lot. **Socrata throttles this pull from GitHub Actions** (503s and timeouts; it failed twice at 24+ minutes on 2026-12-09, while it takes ~5 minutes locally). So the weekly deploy reads a copy on R2 (`raw/acris_zoning.csv`), refreshed monthly by `.github/workflows/refresh-acris.yml` or by hand with `make acris`.
 - **Fields used:** master `document_id`, `doc_type`, `recorded_datetime` (`document_date` has junk years like 0200, so it's only a fallback); legals `borough`, `block`, `lot`, `air_rights`, `partial_lot`.
 - **Quirks:** most `ZONE` documents list a single lot (they're filed with new-building permits); ~17% list several. Lots can be old numbers (merged/apportioned since) or condo unit lots.
 
